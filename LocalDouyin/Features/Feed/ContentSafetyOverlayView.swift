@@ -2,7 +2,8 @@ import UIKit
 
 final class ContentSafetyOverlayView: UIView {
     private var ringLayers: [String: CAShapeLayer] = [:]
-    private var boxLayers: [Int: CAShapeLayer] = [:]
+    private var highlightLayers: [String: CAShapeLayer] = [:]
+    private var leaderLayers: [String: CAShapeLayer] = [:]
     private var labelLayers: [Int: CATextLayer] = [:]
     private var lastPresentation = ContentSafetyPresentation.empty
     private var lastMetadata = VideoDisplayMetadata.portraitFillDefault
@@ -43,10 +44,12 @@ final class ContentSafetyOverlayView: UIView {
     func clear() {
         lastPresentation = .empty
         ringLayers.values.forEach { $0.removeFromSuperlayer() }
-        boxLayers.values.forEach { $0.removeFromSuperlayer() }
+        highlightLayers.values.forEach { $0.removeFromSuperlayer() }
+        leaderLayers.values.forEach { $0.removeFromSuperlayer() }
         labelLayers.values.forEach { $0.removeFromSuperlayer() }
         ringLayers.removeAll(keepingCapacity: false)
-        boxLayers.removeAll(keepingCapacity: false)
+        highlightLayers.removeAll(keepingCapacity: false)
+        leaderLayers.removeAll(keepingCapacity: false)
         labelLayers.removeAll(keepingCapacity: false)
     }
 
@@ -56,69 +59,181 @@ final class ContentSafetyOverlayView: UIView {
     }
 
     private func renderPresentation() {
-        let detections = lastPresentation.detections
-        let showRings = ContentSafetyPreferences.showEyeRings
-        let showBoxes = ContentSafetyPreferences.showBoundingBoxes
+        let highlightStyle = ContentSafetyPreferences.highlightStyle
         let showLabels = ContentSafetyPreferences.showLabels
-        let activeTrackIDs = Set(detections.map(\.trackID))
+        let highlightScale = ContentSafetyPreferences.highlightScale
+        let highlightOpacity = ContentSafetyPreferences.highlightOpacity
+        let renderItems = buildRenderItems(
+            from: lastPresentation.detections,
+            highlightScale: highlightScale
+        )
+        let activeTrackIDs = Set(renderItems.map(\.detection.trackID))
         var activeRingKeys = Set<String>()
+        var activeHighlightKeys = Set<String>()
+        var activeLeaderKeys = Set<String>()
 
-        pruneLayers(&boxLayers, activeTrackIDs: activeTrackIDs)
         pruneLayers(&labelLayers, activeTrackIDs: activeTrackIDs)
 
-        for detection in detections {
+        var labelInputs: [(trackID: Int, viewRect: CGRect, text: String)] = []
+
+        for item in renderItems {
+            let detection = item.detection
+            let displayCircle = item.displayCircle
+
+            let primary = color(for: detection.trackID)
+            let secondary = color(for: detection.trackID + 1)
+            let phaseOffset = CGFloat(detection.trackID % 7) * 0.11
+
+            switch highlightStyle {
+            case .eyeRings:
+                let keys = drawPulsingEyeRings(
+                    trackID: detection.trackID,
+                    center: displayCircle.center,
+                    radius: displayCircle.radius,
+                    primaryColor: primary,
+                    secondaryColor: secondary,
+                    phaseOffset: phaseOffset,
+                    opacity: highlightOpacity
+                )
+                activeRingKeys.formUnion(keys)
+            case .none:
+                break
+            default:
+                let keys = drawHighlightStyle(
+                    trackID: detection.trackID,
+                    style: highlightStyle,
+                    center: displayCircle.center,
+                    radius: displayCircle.radius,
+                    color: primary,
+                    secondaryColor: secondary,
+                    phaseOffset: phaseOffset,
+                    opacity: highlightOpacity
+                )
+                activeHighlightKeys.formUnion(keys)
+            }
+
+            if showLabels {
+                let displayLabel = NudeNetClassLabels.displayName(for: detection.label)
+                let labelText = "\(displayLabel) \(Int((detection.confidence * 100).rounded()))%"
+                labelInputs.append((trackID: detection.trackID, viewRect: displayCircle.bounds, text: labelText))
+            }
+        }
+
+        if showLabels {
+            let annotations = ContentSafetyLabelLayout.resolve(
+                detections: labelInputs,
+                canvasSize: bounds.size,
+                leaderDistance: ContentSafetyPreferences.labelLeaderDistance
+            )
+
+            for annotation in annotations {
+                let primary = color(for: annotation.trackID)
+                activeLeaderKeys.formUnion(
+                    drawLeader(
+                        trackID: annotation.trackID,
+                        annotation: annotation,
+                        color: primary,
+                        opacity: highlightOpacity
+                    )
+                )
+
+                let labelLayer = layer(in: &labelLayers, trackID: annotation.trackID, make: makeLabelLayer)
+                configureLabel(
+                    labelLayer,
+                    text: annotation.labelText,
+                    frame: annotation.labelFrame,
+                    color: primary,
+                    opacity: highlightOpacity
+                )
+                labelLayer.isHidden = false
+            }
+        } else {
+            leaderLayers.values.forEach { $0.isHidden = true }
+            labelLayers.values.forEach { $0.isHidden = true }
+        }
+
+        pruneKeyedLayers(&leaderLayers, activeKeys: activeLeaderKeys)
+        pruneRingLayers(activeKeys: activeRingKeys, enabled: highlightStyle == .eyeRings)
+        pruneHighlightLayers(activeKeys: activeHighlightKeys, enabled: highlightStyle != .none && highlightStyle != .eyeRings)
+    }
+
+    private struct RenderItem {
+        let detection: StabilizedNsfwDetection
+        let displayCircle: ContentSafetyHighlightGeometry.DisplayCircle
+    }
+
+    private func buildRenderItems(
+        from detections: [StabilizedNsfwDetection],
+        highlightScale: CGFloat
+    ) -> [RenderItem] {
+        let candidates = detections.compactMap { detection -> RenderItem? in
             let viewRect = BodyPoseCoordinateMapper.viewRect(
                 for: detection.box,
                 videoSize: lastPresentation.imageSize,
                 viewSize: bounds.size,
                 metadata: lastMetadata
             )
-            guard viewRect.width > 1, viewRect.height > 1 else { continue }
-
-            let primary = color(for: detection.trackID)
-            let secondary = color(for: detection.trackID + 1)
-            let center = CGPoint(x: viewRect.midX, y: viewRect.midY)
-            let baseRadius = max(12, max(viewRect.width, viewRect.height) * 0.55)
-            let phaseOffset = CGFloat(detection.trackID % 7) * 0.11
-
-            if showRings {
-                let keys = drawPulsingEyeRings(
-                    trackID: detection.trackID,
-                    center: center,
-                    radius: baseRadius,
-                    primaryColor: primary,
-                    secondaryColor: secondary,
-                    phaseOffset: phaseOffset
+            guard viewRect.width > 1, viewRect.height > 1 else { return nil }
+            return RenderItem(
+                detection: detection,
+                displayCircle: ContentSafetyHighlightGeometry.displayCircle(
+                    from: viewRect,
+                    scale: highlightScale
                 )
-                activeRingKeys.formUnion(keys)
-            }
+            )
+        }
 
-            if showBoxes {
-                let boxLayer = layer(in: &boxLayers, trackID: detection.trackID, make: makeBoxLayer)
-                boxLayer.path = UIBezierPath(roundedRect: viewRect, cornerRadius: 6).cgPath
-                boxLayer.strokeColor = primary.cgColor
-                boxLayer.isHidden = false
-            } else if let boxLayer = boxLayers[detection.trackID] {
-                boxLayer.isHidden = true
-            }
+        return ContentSafetyNestedBoxFilter.filterNestedCircles(candidates) { $0.displayCircle }
+    }
 
-            if showLabels {
-                let labelLayer = layer(in: &labelLayers, trackID: detection.trackID, make: makeLabelLayer)
-                let displayLabel = NudeNetClassLabels.displayName(for: detection.label)
-                let labelText = "\(displayLabel) \(Int((detection.confidence * 100).rounded()))%"
-                configureLabel(
-                    labelLayer,
-                    text: labelText,
-                    center: CGPoint(x: center.x, y: center.y - baseRadius - 10),
-                    color: primary
-                )
-                labelLayer.isHidden = false
-            } else if let labelLayer = labelLayers[detection.trackID] {
-                labelLayer.isHidden = true
+    @discardableResult
+    private func drawHighlightStyle(
+        trackID: Int,
+        style: ContentSafetyHighlightStyle,
+        center: CGPoint,
+        radius: CGFloat,
+        color: UIColor,
+        secondaryColor: UIColor,
+        phaseOffset: CGFloat,
+        opacity: CGFloat
+    ) -> Set<String> {
+        let specs = ContentSafetyHighlightGeometry.layerSpecs(
+            for: style,
+            center: center,
+            radius: radius,
+            color: color,
+            secondaryColor: secondaryColor,
+            phase: lastEffectPhase,
+            phaseOffset: phaseOffset
+        )
+        var keys = Set<String>()
+
+        for (index, spec) in specs.enumerated() {
+            let key = highlightKey(trackID: trackID, index: index)
+            keys.insert(key)
+
+            let strokeColor = scaledColor(spec.strokeColor, opacity: opacity)
+            let fillColor = spec.fillColor.map { scaledColor($0, opacity: opacity) }
+
+            let layer = highlightLayer(for: key)
+            layer.path = spec.path
+            layer.lineWidth = spec.lineWidth
+            layer.strokeColor = strokeColor.cgColor
+            layer.fillColor = fillColor?.cgColor
+            layer.lineDashPattern = spec.dashPattern?.map { NSNumber(value: $0) }
+            layer.lineDashPhase = spec.dashPhase
+            layer.lineCap = .round
+            layer.lineJoin = .round
+            layer.isHidden = false
+
+            if spec.glow {
+                applyGlow(to: layer, color: strokeColor, scale: spec.glowScale, opacity: opacity)
+            } else {
+                layer.shadowOpacity = 0
             }
         }
 
-        pruneRingLayers(activeKeys: activeRingKeys, showRings: showRings)
+        return keys
     }
 
     @discardableResult
@@ -128,7 +243,8 @@ final class ContentSafetyOverlayView: UIView {
         radius: CGFloat,
         primaryColor: UIColor,
         secondaryColor: UIColor,
-        phaseOffset: CGFloat
+        phaseOffset: CGFloat,
+        opacity: CGFloat
     ) -> Set<String> {
         let phase = (lastEffectPhase + phaseOffset).truncatingRemainder(dividingBy: 1) * .pi * 2
         var keys = Set<String>()
@@ -139,7 +255,7 @@ final class ContentSafetyOverlayView: UIView {
 
             let pulse = sin(phase + CGFloat(ring) * 0.9)
             let ringRadius = radius * (1 + 0.12 * pulse) * (1 + CGFloat(ring) * 0.18)
-            let alpha = 0.35 + 0.45 * (0.5 + 0.5 * sin(phase * 1.4 + CGFloat(ring)))
+            let alpha = (0.35 + 0.45 * (0.5 + 0.5 * sin(phase * 1.4 + CGFloat(ring)))) * opacity
             let ringColor = ring.isMultiple(of: 2) ? primaryColor : secondaryColor
 
             let layer = ringLayer(for: key)
@@ -157,31 +273,98 @@ final class ContentSafetyOverlayView: UIView {
             layer.lineDashPhase = phase * 18 + CGFloat(ring) * 10
             layer.lineCap = .round
             layer.isHidden = false
-            applyGlow(to: layer, color: ringColor.withAlphaComponent(alpha), scale: 0.85)
+            applyGlow(to: layer, color: ringColor.withAlphaComponent(alpha), scale: 0.85, opacity: opacity)
         }
 
         return keys
     }
 
-    private func configureLabel(_ layer: CATextLayer, text: String, center: CGPoint, color: UIColor) {
-        let font = UIFont.monospacedSystemFont(ofSize: 11, weight: .bold)
-        let attributes: [NSAttributedString.Key: Any] = [.font: font]
-        let size = (text as NSString).size(withAttributes: attributes)
-        let padding = CGSize(width: 10, height: 4)
+    @discardableResult
+    private func drawLeader(
+        trackID: Int,
+        annotation: ContentSafetyLabelAnnotation,
+        color: UIColor,
+        opacity: CGFloat
+    ) -> Set<String> {
+        var keys = Set<String>()
+
+        let glowKey = leaderKey(trackID: trackID, part: "glow")
+        let glowLayer = leaderLayer(for: glowKey)
+        glowLayer.path = annotation.leaderCurvePath
+        glowLayer.fillColor = nil
+        glowLayer.strokeColor = UIColor.white.withAlphaComponent(0.14 * opacity).cgColor
+        glowLayer.lineWidth = 4.5
+        glowLayer.lineDashPattern = nil
+        glowLayer.lineCap = .round
+        glowLayer.isHidden = false
+        glowLayer.shadowOpacity = 0
+        keys.insert(glowKey)
+
+        let strokeKey = leaderKey(trackID: trackID, part: "stroke")
+        let strokeLayer = leaderLayer(for: strokeKey)
+        strokeLayer.path = annotation.leaderCurvePath
+        strokeLayer.fillColor = nil
+        strokeLayer.strokeColor = scaledColor(color.withAlphaComponent(0.92), opacity: opacity).cgColor
+        strokeLayer.lineWidth = 1.6
+        strokeLayer.lineDashPattern = [NSNumber(value: 9), NSNumber(value: 6)]
+        strokeLayer.lineCap = .round
+        strokeLayer.isHidden = false
+        applyGlow(to: strokeLayer, color: scaledColor(color, opacity: opacity * 0.75), scale: 0.55, opacity: opacity)
+        keys.insert(strokeKey)
+
+        let anchorRingKey = leaderKey(trackID: trackID, part: "ring")
+        let anchorRingLayer = leaderLayer(for: anchorRingKey)
+        anchorRingLayer.path = annotation.leaderAnchorRingPath
+        anchorRingLayer.fillColor = nil
+        anchorRingLayer.strokeColor = scaledColor(color.withAlphaComponent(0.82), opacity: opacity).cgColor
+        anchorRingLayer.lineWidth = 1.4
+        anchorRingLayer.lineDashPattern = nil
+        anchorRingLayer.isHidden = false
+        applyGlow(to: anchorRingLayer, color: scaledColor(color, opacity: opacity * 0.6), scale: 0.45, opacity: opacity)
+        keys.insert(anchorRingKey)
+
+        let dotKey = leaderKey(trackID: trackID, part: "dot")
+        let dotLayer = leaderLayer(for: dotKey)
+        dotLayer.path = annotation.leaderAnchorDotPath
+        dotLayer.fillColor = scaledColor(UIColor.white.withAlphaComponent(0.95), opacity: opacity).cgColor
+        dotLayer.strokeColor = scaledColor(color.withAlphaComponent(0.95), opacity: opacity).cgColor
+        dotLayer.lineWidth = 1
+        dotLayer.lineDashPattern = nil
+        dotLayer.isHidden = false
+        applyGlow(to: dotLayer, color: scaledColor(color, opacity: opacity * 0.85), scale: 0.35, opacity: opacity)
+        keys.insert(dotKey)
+
+        return keys
+    }
+
+    private func configureLabel(_ layer: CATextLayer, text: String, frame: CGRect, color: UIColor, opacity: CGFloat) {
+        let font = ContentSafetyLabelLayout.labelFontStyle()
         layer.string = text
         layer.font = font
         layer.fontSize = font.pointSize
-        layer.foregroundColor = UIColor.white.cgColor
-        layer.backgroundColor = color.withAlphaComponent(0.72).cgColor
-        layer.cornerRadius = 6
+        layer.foregroundColor = UIColor.white.withAlphaComponent(0.96 * opacity).cgColor
+        layer.backgroundColor = UIColor.black.withAlphaComponent(0.58 * opacity).cgColor
+        layer.borderColor = scaledColor(color.withAlphaComponent(0.88), opacity: opacity).cgColor
+        layer.borderWidth = 1
+        layer.cornerRadius = 8
         layer.alignmentMode = .center
         layer.contentsScale = UIScreen.main.scale
-        layer.frame = CGRect(
-            x: center.x - (size.width + padding.width) / 2,
-            y: center.y - (size.height + padding.height) / 2,
-            width: size.width + padding.width,
-            height: size.height + padding.height
-        )
+        layer.frame = frame
+    }
+
+    private func leaderLayer(for key: String) -> CAShapeLayer {
+        if let existing = leaderLayers[key] {
+            return existing
+        }
+        let layer = CAShapeLayer()
+        layer.lineJoin = .round
+        self.layer.addSublayer(layer)
+        leaderLayers[key] = layer
+        return layer
+    }
+
+    private func leaderKey(trackID: Int, part: String) -> String {
+        "\(trackID)-\(part)"
     }
 
     private func ringLayer(for key: String) -> CAShapeLayer {
@@ -194,8 +377,23 @@ final class ContentSafetyOverlayView: UIView {
         return layer
     }
 
+    private func highlightLayer(for key: String) -> CAShapeLayer {
+        if let existing = highlightLayers[key] {
+            return existing
+        }
+        let layer = CAShapeLayer()
+        layer.fillColor = UIColor.clear.cgColor
+        self.layer.addSublayer(layer)
+        highlightLayers[key] = layer
+        return layer
+    }
+
     private func ringKey(trackID: Int, ring: Int) -> String {
         "\(trackID)-\(ring)"
+    }
+
+    private func highlightKey(trackID: Int, index: Int) -> String {
+        "\(trackID)-h-\(index)"
     }
 
     private func layer<T: CALayer>(
@@ -219,8 +417,15 @@ final class ContentSafetyOverlayView: UIView {
         }
     }
 
-    private func pruneRingLayers(activeKeys: Set<String>, showRings: Bool) {
-        guard showRings else {
+    private func pruneKeyedLayers(_ layers: inout [String: CAShapeLayer], activeKeys: Set<String>) {
+        for key in layers.keys where !activeKeys.contains(key) {
+            layers[key]?.removeFromSuperlayer()
+            layers.removeValue(forKey: key)
+        }
+    }
+
+    private func pruneRingLayers(activeKeys: Set<String>, enabled: Bool) {
+        guard enabled else {
             ringLayers.values.forEach { $0.isHidden = true }
             return
         }
@@ -230,11 +435,15 @@ final class ContentSafetyOverlayView: UIView {
         }
     }
 
-    private func makeBoxLayer() -> CAShapeLayer {
-        let layer = CAShapeLayer()
-        layer.fillColor = UIColor.clear.cgColor
-        layer.lineWidth = 2
-        return layer
+    private func pruneHighlightLayers(activeKeys: Set<String>, enabled: Bool) {
+        guard enabled else {
+            highlightLayers.values.forEach { $0.isHidden = true }
+            return
+        }
+        for key in highlightLayers.keys where !activeKeys.contains(key) {
+            highlightLayers[key]?.removeFromSuperlayer()
+            highlightLayers.removeValue(forKey: key)
+        }
     }
 
     private func makeLabelLayer() -> CATextLayer {
@@ -243,11 +452,22 @@ final class ContentSafetyOverlayView: UIView {
         return layer
     }
 
-    private func applyGlow(to layer: CAShapeLayer, color: UIColor, scale: CGFloat) {
+    private func applyGlow(to layer: CAShapeLayer, color: UIColor, scale: CGFloat, opacity: CGFloat = 1) {
         layer.shadowColor = color.cgColor
         layer.shadowRadius = 8 * scale
-        layer.shadowOpacity = 0.65
+        layer.shadowOpacity = Float(0.65 * opacity)
         layer.shadowOffset = .zero
+    }
+
+    private func scaledColor(_ color: UIColor, opacity: CGFloat) -> UIColor {
+        var red: CGFloat = 0
+        var green: CGFloat = 0
+        var blue: CGFloat = 0
+        var alpha: CGFloat = 0
+        guard color.getRed(&red, green: &green, blue: &blue, alpha: &alpha) else {
+            return color.withAlphaComponent(opacity)
+        }
+        return UIColor(red: red, green: green, blue: blue, alpha: alpha * opacity)
     }
 
     private func color(for trackID: Int) -> UIColor {

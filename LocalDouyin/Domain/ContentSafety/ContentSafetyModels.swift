@@ -23,6 +23,84 @@ struct ContentSafetyFrameResult: Sendable, Equatable {
     )
 }
 
+struct StabilizedNsfwDetection: Equatable {
+    let trackID: Int
+    let label: String
+    let confidence: Float
+    let box: NormalizedRect
+}
+
+struct ContentSafetyPresentation: Equatable {
+    let timestamp: TimeInterval
+    let imageSize: CGSize
+    let detections: [StabilizedNsfwDetection]
+    let modelReady: Bool
+    let statusMessage: String
+
+    static let empty = ContentSafetyPresentation(
+        timestamp: 0,
+        imageSize: .zero,
+        detections: [],
+        modelReady: false,
+        statusMessage: ""
+    )
+}
+
+enum ContentSafetyHighlightStyle: String, CaseIterable, Identifiable {
+    case none
+    case eyeRings
+    case auroraGlow
+    case glassCard
+    case flowRibbon
+    case haloBloom
+    case prismBracket
+    case orbitPulse
+    case starAnchor
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .none: return "无"
+        case .eyeRings: return "动画眼环"
+        case .auroraGlow: return "极光光晕"
+        case .glassCard: return "玻璃卡片"
+        case .flowRibbon: return "流光缎带"
+        case .haloBloom: return "光晕绽放"
+        case .prismBracket: return "棱镜角框"
+        case .orbitPulse: return "轨道脉冲"
+        case .starAnchor: return "星芒锚点"
+        }
+    }
+
+    var needsAnimation: Bool {
+        switch self {
+        case .eyeRings, .auroraGlow, .flowRibbon, .haloBloom, .orbitPulse:
+            return true
+        case .none, .glassCard, .prismBracket, .starAnchor:
+            return false
+        }
+    }
+
+    static func resolved(fromStoredRaw raw: String) -> ContentSafetyHighlightStyle {
+        if let style = ContentSafetyHighlightStyle(rawValue: raw) {
+            return style
+        }
+        switch raw {
+        case "roundedBox", "softFill":
+            return .glassCard
+        case "dashedBox", "neonDouble":
+            return .flowRibbon
+        case "cornerBrackets":
+            return .prismBracket
+        case "crosshair":
+            return .starAnchor
+        default:
+            return .eyeRings
+        }
+    }
+}
+
 enum NudeNetClassLabels {
     static let ordered = [
         "FEMALE_GENITALIA_COVERED",

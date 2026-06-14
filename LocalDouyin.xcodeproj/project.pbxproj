@@ -119,6 +119,10 @@
 		B10000000000000000000084 /* VisionLabFaceEffectGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000084 /* VisionLabFaceEffectGeometry.swift */; };
 		B10000000000000000000082 /* VisionLabSettingsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000082 /* VisionLabSettingsSection.swift */; };
 		B10000000000000000000086 /* ContentSafetyModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000086 /* ContentSafetyModels.swift */; };
+		B10000000000000000000094 /* ContentSafetyLabelLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000094 /* ContentSafetyLabelLayout.swift */; };
+		B10000000000000000000095 /* ContentSafetyNestedBoxFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000095 /* ContentSafetyNestedBoxFilter.swift */; };
+		B10000000000000000000097 /* ContentSafetyHighlightGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000097 /* ContentSafetyHighlightGeometry.swift */; };
+		B10000000000000000000096 /* ContentSafetyNestedBoxFilterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000096 /* ContentSafetyNestedBoxFilterTests.swift */; };
 		B10000000000000000000087 /* ContentSafetyPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000087 /* ContentSafetyPreferences.swift */; };
 		B1000000000000000000008A /* ContentSafetyEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000008A /* ContentSafetyEngine.swift */; };
 		B10000000000000000000093 /* ContentSafetyDetectionTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000093 /* ContentSafetyDetectionTracker.swift */; };
@@ -243,6 +247,10 @@
 		F10000000000000000000082 /* VisionLabSettingsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisionLabSettingsSection.swift; sourceTree = "<group>"; };
 		F10000000000000000000083 /* ExerciseClassifier.mlmodel */ = {isa = PBXFileReference; lastKnownFileType = file.mlmodel; path = ExerciseClassifier.mlmodel; sourceTree = "<group>"; };
 		F10000000000000000000086 /* ContentSafetyModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentSafetyModels.swift; sourceTree = "<group>"; };
+		F10000000000000000000094 /* ContentSafetyLabelLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentSafetyLabelLayout.swift; sourceTree = "<group>"; };
+		F10000000000000000000095 /* ContentSafetyNestedBoxFilter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentSafetyNestedBoxFilter.swift; sourceTree = "<group>"; };
+		F10000000000000000000097 /* ContentSafetyHighlightGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentSafetyHighlightGeometry.swift; sourceTree = "<group>"; };
+		F10000000000000000000096 /* ContentSafetyNestedBoxFilterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentSafetyNestedBoxFilterTests.swift; sourceTree = "<group>"; };
 		F10000000000000000000087 /* ContentSafetyPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentSafetyPreferences.swift; sourceTree = "<group>"; };
 		F1000000000000000000008A /* ContentSafetyEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentSafetyEngine.swift; sourceTree = "<group>"; };
 		F10000000000000000000093 /* ContentSafetyDetectionTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentSafetyDetectionTracker.swift; sourceTree = "<group>"; };
@@ -400,6 +408,9 @@
 			isa = PBXGroup;
 			children = (
 				F10000000000000000000086 /* ContentSafetyModels.swift */,
+				F10000000000000000000094 /* ContentSafetyLabelLayout.swift */,
+				F10000000000000000000095 /* ContentSafetyNestedBoxFilter.swift */,
+				F10000000000000000000097 /* ContentSafetyHighlightGeometry.swift */,
 			);
 			path = ContentSafety;
 			sourceTree = "<group>";
@@ -645,6 +656,7 @@
 				F1000000000000000000002D /* SourceEnablementStoreTests.swift */,
 				F10000000000000000000031 /* VideoDisplayMetadataTests.swift */,
 				F10000000000000000000035 /* FeedFocusResolverTests.swift */,
+				F10000000000000000000096 /* ContentSafetyNestedBoxFilterTests.swift */,
 				F10000000000000000000040 /* PlaceholderNameGeneratorTests.swift */,
 				F10000000000000000000041 /* PersonCentroidServiceTests.swift */,
 				F10000000000000000000046 /* PersonMergeServiceTests.swift */,
@@ -859,6 +871,9 @@
 				B10000000000000000000081 /* VisionLabHUDView.swift in Sources */,
 				B10000000000000000000082 /* VisionLabSettingsSection.swift in Sources */,
 				B10000000000000000000086 /* ContentSafetyModels.swift in Sources */,
+				B10000000000000000000094 /* ContentSafetyLabelLayout.swift in Sources */,
+				B10000000000000000000095 /* ContentSafetyNestedBoxFilter.swift in Sources */,
+				B10000000000000000000097 /* ContentSafetyHighlightGeometry.swift in Sources */,
 				B10000000000000000000087 /* ContentSafetyPreferences.swift in Sources */,
 				B1000000000000000000008A /* ContentSafetyEngine.swift in Sources */,
 				B10000000000000000000093 /* ContentSafetyDetectionTracker.swift in Sources */,
@@ -883,6 +898,7 @@
 				B1000000000000000000002D /* SourceEnablementStoreTests.swift in Sources */,
 				B10000000000000000000031 /* VideoDisplayMetadataTests.swift in Sources */,
 				B10000000000000000000035 /* FeedFocusResolverTests.swift in Sources */,
+				B10000000000000000000096 /* ContentSafetyNestedBoxFilterTests.swift in Sources */,
 				B10000000000000000000040 /* PlaceholderNameGeneratorTests.swift in Sources */,
 				B10000000000000000000041 /* PersonCentroidServiceTests.swift in Sources */,
 				B10000000000000000000046 /* PersonMergeServiceTests.swift in Sources */,

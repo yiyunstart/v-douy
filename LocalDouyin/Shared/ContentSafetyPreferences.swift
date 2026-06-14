@@ -39,13 +39,24 @@ enum ContentSafetyPreferences {
     private static let showLabelsKey = "content_safety_show_labels"
     private static let showEyeRingsKey = "content_safety_show_eye_rings"
     private static let showBoundingBoxesKey = "content_safety_show_bounding_boxes"
+    private static let highlightStyleKey = "content_safety_highlight_style"
     private static let confidenceKey = "content_safety_confidence"
     private static let samplingIntervalKey = "content_safety_sampling_interval"
+    private static let labelLeaderDistanceKey = "content_safety_label_leader_distance"
+    private static let highlightScaleKey = "content_safety_highlight_scale"
+    private static let highlightOpacityKey = "content_safety_highlight_opacity"
 
     private static var didMigrateLegacyEnabled = false
+    private static var didMigrateHighlightStyle = false
 
     static let samplingIntervalRange: ClosedRange<TimeInterval> = 0.2...2.0
     static let defaultSamplingInterval: TimeInterval = 0.5
+    static let labelLeaderDistanceRange: ClosedRange<CGFloat> = 40...100
+    static let defaultLabelLeaderDistance: CGFloat = 60
+    static let highlightScaleRange: ClosedRange<CGFloat> = 0.5...1.5
+    static let defaultHighlightScale: CGFloat = 1.0
+    static let highlightOpacityRange: ClosedRange<CGFloat> = 0.15...1.0
+    static let defaultHighlightOpacity: CGFloat = 1.0
 
     private static func migrateLegacyEnabledIfNeeded() {
         guard !didMigrateLegacyEnabled else { return }
@@ -110,13 +121,63 @@ enum ContentSafetyPreferences {
     }
 
     static var showEyeRings: Bool {
-        get { bool(showEyeRingsKey, default: true) }
-        set { setBool(showEyeRingsKey, newValue) }
+        get { highlightStyle == .eyeRings }
+        set {
+            if newValue {
+                highlightStyle = .eyeRings
+            } else if highlightStyle == .eyeRings {
+                highlightStyle = .none
+            }
+        }
     }
 
     static var showBoundingBoxes: Bool {
-        get { bool(showBoundingBoxesKey, default: false) }
-        set { setBool(showBoundingBoxesKey, newValue) }
+        get { highlightStyle != .none && highlightStyle != .eyeRings }
+        set {
+            if newValue {
+                if highlightStyle == .none || highlightStyle == .eyeRings {
+                    highlightStyle = .auroraGlow
+                }
+            } else if highlightStyle != .eyeRings {
+                highlightStyle = showEyeRings ? .eyeRings : .none
+            }
+        }
+    }
+
+    static var highlightStyle: ContentSafetyHighlightStyle {
+        get {
+            migrateHighlightStyleIfNeeded()
+            guard let raw = UserDefaults.standard.string(forKey: highlightStyleKey) else {
+                return .eyeRings
+            }
+            return ContentSafetyHighlightStyle.resolved(fromStoredRaw: raw)
+        }
+        set {
+            UserDefaults.standard.set(newValue.rawValue, forKey: highlightStyleKey)
+            changePublisher.send()
+        }
+    }
+
+    private static func migrateHighlightStyleIfNeeded() {
+        guard !didMigrateHighlightStyle else { return }
+        didMigrateHighlightStyle = true
+        guard UserDefaults.standard.object(forKey: highlightStyleKey) == nil else { return }
+
+        let defaults = UserDefaults.standard
+        let rings = defaults.object(forKey: showEyeRingsKey) == nil
+            ? true
+            : defaults.bool(forKey: showEyeRingsKey)
+        let boxes = defaults.bool(forKey: showBoundingBoxesKey)
+
+        if boxes && !rings {
+            defaults.set(ContentSafetyHighlightStyle.glassCard.rawValue, forKey: highlightStyleKey)
+        } else if !rings && !boxes {
+            defaults.set(ContentSafetyHighlightStyle.none.rawValue, forKey: highlightStyleKey)
+        } else if boxes && rings {
+            defaults.set(ContentSafetyHighlightStyle.flowRibbon.rawValue, forKey: highlightStyleKey)
+        } else {
+            defaults.set(ContentSafetyHighlightStyle.eyeRings.rawValue, forKey: highlightStyleKey)
+        }
     }
 
     static var detectionConfidence: Float {
@@ -134,6 +195,51 @@ enum ContentSafetyPreferences {
             UserDefaults.standard.set(
                 min(samplingIntervalRange.upperBound, max(samplingIntervalRange.lowerBound, newValue)),
                 forKey: samplingIntervalKey
+            )
+            changePublisher.send()
+        }
+    }
+
+    static var labelLeaderDistance: CGFloat {
+        get {
+            let stored = UserDefaults.standard.object(forKey: labelLeaderDistanceKey) as? Double
+            let value = stored.map { CGFloat($0) } ?? defaultLabelLeaderDistance
+            return min(labelLeaderDistanceRange.upperBound, max(labelLeaderDistanceRange.lowerBound, value))
+        }
+        set {
+            UserDefaults.standard.set(
+                Double(min(labelLeaderDistanceRange.upperBound, max(labelLeaderDistanceRange.lowerBound, newValue))),
+                forKey: labelLeaderDistanceKey
+            )
+            changePublisher.send()
+        }
+    }
+
+    static var highlightScale: CGFloat {
+        get {
+            let stored = UserDefaults.standard.object(forKey: highlightScaleKey) as? Double
+            let value = stored.map { CGFloat($0) } ?? defaultHighlightScale
+            return min(highlightScaleRange.upperBound, max(highlightScaleRange.lowerBound, value))
+        }
+        set {
+            UserDefaults.standard.set(
+                Double(min(highlightScaleRange.upperBound, max(highlightScaleRange.lowerBound, newValue))),
+                forKey: highlightScaleKey
+            )
+            changePublisher.send()
+        }
+    }
+
+    static var highlightOpacity: CGFloat {
+        get {
+            let stored = UserDefaults.standard.object(forKey: highlightOpacityKey) as? Double
+            let value = stored.map { CGFloat($0) } ?? defaultHighlightOpacity
+            return min(highlightOpacityRange.upperBound, max(highlightOpacityRange.lowerBound, value))
+        }
+        set {
+            UserDefaults.standard.set(
+                Double(min(highlightOpacityRange.upperBound, max(highlightOpacityRange.lowerBound, newValue))),
+                forKey: highlightOpacityKey
             )
             changePublisher.send()
         }

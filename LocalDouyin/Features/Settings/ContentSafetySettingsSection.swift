@@ -2,11 +2,13 @@ import SwiftUI
 
 struct ContentSafetySettingsSection: View {
     @State private var nudeNetEnabled = ContentSafetyPreferences.nudeNetEnabled
+    @State private var highlightStyle = ContentSafetyPreferences.highlightStyle
     @State private var showLabels = ContentSafetyPreferences.showLabels
-    @State private var showEyeRings = ContentSafetyPreferences.showEyeRings
-    @State private var showBoundingBoxes = ContentSafetyPreferences.showBoundingBoxes
     @State private var confidence = ContentSafetyPreferences.detectionConfidence
     @State private var samplingInterval = ContentSafetyPreferences.samplingInterval
+    @State private var labelLeaderDistance = Double(ContentSafetyPreferences.labelLeaderDistance)
+    @State private var highlightScale = Double(ContentSafetyPreferences.highlightScale)
+    @State private var highlightOpacity = Double(ContentSafetyPreferences.highlightOpacity)
     @State private var nudeNetClassesExpanded = false
 
     private var detectionEnabled: Bool {
@@ -49,8 +51,44 @@ struct ContentSafetySettingsSection: View {
             }
 
             if detectionEnabled {
-                Toggle("显示眼环动画", isOn: $showEyeRings)
-                Toggle("显示原始检测框", isOn: $showBoundingBoxes)
+                Picker("检测框样式", selection: $highlightStyle) {
+                    ForEach(ContentSafetyHighlightStyle.allCases) { style in
+                        Text(style.displayName).tag(style)
+                    }
+                }
+
+                if highlightStyle != .none {
+                    HStack {
+                        Text("检测框大小")
+                        Spacer()
+                        Text(String(format: "%.0f%%", highlightScale * 100))
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                    }
+                    Slider(
+                        value: $highlightScale,
+                        in: Double(ContentSafetyPreferences.highlightScaleRange.lowerBound)...Double(ContentSafetyPreferences.highlightScaleRange.upperBound),
+                        step: 0.05
+                    )
+
+                    HStack {
+                        Text("检测框与引线透明度")
+                        Spacer()
+                        Text(String(format: "%.0f%%", highlightOpacity * 100))
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                    }
+                    Slider(
+                        value: $highlightOpacity,
+                        in: Double(ContentSafetyPreferences.highlightOpacityRange.lowerBound)...Double(ContentSafetyPreferences.highlightOpacityRange.upperBound),
+                        step: 0.05
+                    )
+
+                    Text("以圆形区域显示检测结果；透明度同时作用于检测框、引线与标签。")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+
                 Toggle("显示中文标签", isOn: $showLabels)
 
                 HStack {
@@ -75,7 +113,26 @@ struct ContentSafetySettingsSection: View {
                     step: 0.1
                 )
 
-                Text("眼环、原始框、标签可独立开关，便于对比不同展示效果。")
+                if showLabels {
+                    HStack {
+                        Text("标签外置距离")
+                        Spacer()
+                        Text(String(format: "%.0f pt", labelLeaderDistance))
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                    }
+                    Slider(
+                        value: $labelLeaderDistance,
+                        in: Double(ContentSafetyPreferences.labelLeaderDistanceRange.lowerBound)...Double(ContentSafetyPreferences.labelLeaderDistanceRange.upperBound),
+                        step: 5
+                    )
+
+                    Text("标签通过曲线引线指向圆环边缘，并自动避让重叠。")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+
+                Text(highlightStyleHint)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -83,11 +140,36 @@ struct ContentSafetySettingsSection: View {
             Text("内容安全")
         }
         .onChange(of: nudeNetEnabled) { ContentSafetyPreferences.nudeNetEnabled = $0 }
+        .onChange(of: highlightStyle) { ContentSafetyPreferences.highlightStyle = $0 }
         .onChange(of: showLabels) { ContentSafetyPreferences.showLabels = $0 }
-        .onChange(of: showEyeRings) { ContentSafetyPreferences.showEyeRings = $0 }
-        .onChange(of: showBoundingBoxes) { ContentSafetyPreferences.showBoundingBoxes = $0 }
         .onChange(of: confidence) { ContentSafetyPreferences.detectionConfidence = $0 }
         .onChange(of: samplingInterval) { ContentSafetyPreferences.samplingInterval = $0 }
+        .onChange(of: labelLeaderDistance) { ContentSafetyPreferences.labelLeaderDistance = CGFloat($0) }
+        .onChange(of: highlightScale) { ContentSafetyPreferences.highlightScale = CGFloat($0) }
+        .onChange(of: highlightOpacity) { ContentSafetyPreferences.highlightOpacity = CGFloat($0) }
+    }
+
+    private var highlightStyleHint: String {
+        switch highlightStyle {
+        case .none:
+            return "仅显示标签（若开启），不绘制检测区域。"
+        case .eyeRings:
+            return "三层脉冲虚线眼环，风格接近 Vision Lab。"
+        case .auroraGlow:
+            return "多层极光圆环，冷暖双色呼吸。"
+        case .glassCard:
+            return "圆形磨砂底 + 彩色描边 + 顶部高光线。"
+        case .flowRibbon:
+            return "双层反向流光沿圆环流动，霓虹感强。"
+        case .haloBloom:
+            return "外圈柔光晕 + 内圈细圆线，整体轻盈。"
+        case .prismBracket:
+            return "圆周四向弧角标，双层棱镜色。"
+        case .orbitPulse:
+            return "虚线外轨道 + 沿圆环游动的光点。"
+        case .starAnchor:
+            return "圆环四向菱形锚点 + 中心星芒。"
+        }
     }
 
     private func nudeNetClassBinding(_ label: String) -> Binding<Bool> {

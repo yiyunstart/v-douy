@@ -2,29 +2,6 @@ import CoreGraphics
 import Foundation
 import QuartzCore
 
-struct StabilizedNsfwDetection: Equatable {
-    let trackID: Int
-    let label: String
-    let confidence: Float
-    let box: NormalizedRect
-}
-
-struct ContentSafetyPresentation: Equatable {
-    let timestamp: TimeInterval
-    let imageSize: CGSize
-    let detections: [StabilizedNsfwDetection]
-    let modelReady: Bool
-    let statusMessage: String
-
-    static let empty = ContentSafetyPresentation(
-        timestamp: 0,
-        imageSize: .zero,
-        detections: [],
-        modelReady: false,
-        statusMessage: ""
-    )
-}
-
 final class ContentSafetyDetectionTracker {
     private struct Track {
         let id: Int
@@ -59,23 +36,23 @@ final class ContentSafetyDetectionTracker {
     func ingest(_ result: ContentSafetyFrameResult, receivedAt: CFTimeInterval = CACurrentMediaTime()) {
         latestSample = result
         sampleReceivedAt = receivedAt
-        associate(detections: Self.deduplicateDetections(result.detections))
+        associate(detections: Self.filterDetections(result.detections))
     }
 
     func presentation(at now: CFTimeInterval = CACurrentMediaTime()) -> ContentSafetyPresentation {
         advanceDisplayTowardTargets(now: now)
 
+        let mapped = tracks.map {
+            StabilizedNsfwDetection(
+                trackID: $0.id,
+                label: $0.label,
+                confidence: $0.displayConfidence,
+                box: $0.displayBox
+            )
+        }
+
         let detections = Self.deduplicatePresentation(
-            tracks
-                .sorted { $0.displayConfidence > $1.displayConfidence }
-                .map {
-                    StabilizedNsfwDetection(
-                        trackID: $0.id,
-                        label: $0.label,
-                        confidence: $0.displayConfidence,
-                        box: $0.displayBox
-                    )
-                },
+            ContentSafetyNestedBoxFilter.filter(mapped),
             iouThreshold: presentationIoUThreshold
         )
 
@@ -169,6 +146,10 @@ final class ContentSafetyDetectionTracker {
             intersectionOverUnion(track.displayBox, box),
             intersectionOverUnion(track.targetBox, box)
         )
+    }
+
+    private static func filterDetections(_ detections: [NsfwDetection]) -> [NsfwDetection] {
+        deduplicateDetections(ContentSafetyNestedBoxFilter.filter(detections))
     }
 
     private static func deduplicateDetections(_ detections: [NsfwDetection]) -> [NsfwDetection] {
