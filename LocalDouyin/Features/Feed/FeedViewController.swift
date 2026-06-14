@@ -120,6 +120,17 @@ final class FeedViewController: UIViewController {
         return button
     }()
 
+    private lazy var highlightExcerptButton: UIButton = {
+        var config = UIButton.Configuration.plain()
+        config.baseForegroundColor = .white
+        config.image = UIImage(systemName: "bolt.fill")
+        let button = UIButton(configuration: config)
+        button.translatesAutoresizingMaskIntoConstraints = false
+        button.addTarget(self, action: #selector(toggleHighlightExcerpt), for: .touchUpInside)
+        button.accessibilityLabel = "高能节选"
+        return button
+    }()
+
     private lazy var collectionView: UICollectionView = {
         let layout = FeedLayout()
         let collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
@@ -187,6 +198,7 @@ final class FeedViewController: UIViewController {
         view.addSubview(audioReactiveOverlay)
         view.addSubview(danmakuOverlay)
         view.addSubview(rhythmTapOverlay)
+        view.addSubview(highlightExcerptButton)
         if showsFavoriteButton {
             view.addSubview(favoriteButton)
             view.addSubview(deleteButton)
@@ -279,6 +291,9 @@ final class FeedViewController: UIViewController {
             clearPersonFilterButton.centerYAnchor.constraint(equalTo: personFilterLabel.centerYAnchor),
             clearPersonFilterButton.leadingAnchor.constraint(equalTo: personFilterLabel.trailingAnchor, constant: 8),
             clearPersonFilterButton.trailingAnchor.constraint(equalTo: personFilterBanner.contentView.trailingAnchor, constant: -8),
+
+            highlightExcerptButton.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
+            highlightExcerptButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -20),
         ])
 
         proposedPersonAvatarStack.onPersonTapped = { [weak self] personID in
@@ -297,6 +312,8 @@ final class FeedViewController: UIViewController {
         bindViewModel()
         bindPersonLibrary()
         bindAudioAnalysis()
+        bindHighlightExcerpt()
+        updateHighlightExcerptButton()
         ContentSafetyEngine.shared.bind(overlay: contentSafetyOverlay)
         VisionLabEngine.shared.bind(overlay: visionLabOverlay, hud: visionLabHUD)
         AudioAnalysisEngine.shared.bind(
@@ -369,6 +386,7 @@ final class FeedViewController: UIViewController {
         view.bringSubviewToFront(audioReactiveOverlay)
         view.bringSubviewToFront(danmakuOverlay)
         view.bringSubviewToFront(rhythmTapOverlay)
+        view.bringSubviewToFront(highlightExcerptButton)
         view.bringSubviewToFront(proposedPersonAvatarStack)
         view.bringSubviewToFront(confirmedPersonAvatarStack)
         view.bringSubviewToFront(personFilterBanner)
@@ -397,6 +415,46 @@ final class FeedViewController: UIViewController {
             if AudioAnalysisPreferences.danmakuEnergySyncEnabled {
                 self.danmakuOverlay.updateEnergyLevel(snapshot.energy)
             }
+        }
+    }
+
+    private func bindHighlightExcerpt() {
+        HighlightExcerptPreferences.preferencesDidChange
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in
+                guard let self else { return }
+                self.updateHighlightExcerptButton()
+                if HighlightExcerptPreferences.isEnabled {
+                    self.playbackCoordinator.restartHighlightExcerptIfNeeded()
+                    HighlightExcerptAnalysisPrewarm.shared.schedule(
+                        items: self.viewModel.items,
+                        focusIndex: self.focusController.focusedIndex
+                    )
+                } else {
+                    self.playbackCoordinator.stopHighlightExcerpt()
+                }
+            }
+            .store(in: &cancellables)
+    }
+
+    private func updateHighlightExcerptButton() {
+        let enabled = HighlightExcerptPreferences.isEnabled
+        highlightExcerptButton.configuration?.baseForegroundColor = enabled ? .systemYellow : .white
+        highlightExcerptButton.accessibilityLabel = enabled ? "关闭高能节选" : "开启高能节选"
+        highlightExcerptButton.accessibilityValue = enabled ? "已开启" : "已关闭"
+    }
+
+    @objc private func toggleHighlightExcerpt() {
+        HighlightExcerptPreferences.isEnabled.toggle()
+        updateHighlightExcerptButton()
+        if HighlightExcerptPreferences.isEnabled {
+            playbackCoordinator.restartHighlightExcerptIfNeeded()
+            HighlightExcerptAnalysisPrewarm.shared.schedule(
+                items: viewModel.items,
+                focusIndex: focusController.focusedIndex
+            )
+        } else {
+            playbackCoordinator.stopHighlightExcerpt()
         }
     }
 
@@ -681,9 +739,10 @@ final class FeedViewController: UIViewController {
         updateEmptyState()
         updatePersonFilterBanner()
         cancelAllCoverLoads()
-        playerHost.detach()
+        playerHost.detach(clearCover: true)
         stopPersonDanmaku()
         isFocusedVideoPlaying = false
+        playbackCoordinator.stopHighlightExcerpt()
         playbackCoordinator.updateItems(viewModel.items)
         collectionView.reloadData()
         view.layoutIfNeeded()
@@ -718,6 +777,7 @@ final class FeedViewController: UIViewController {
         emptyLabel.isHidden = !viewModel.isEmpty
         collectionView.isHidden = viewModel.isEmpty
         playerHost.isHidden = viewModel.isEmpty
+        highlightExcerptButton.isHidden = viewModel.isEmpty
         if showsFavoriteButton {
             favoriteButton.isHidden = viewModel.isEmpty
             deleteButton.isHidden = viewModel.isEmpty
@@ -1024,7 +1084,7 @@ extension FeedViewController: FeedPlaybackCoordinatorDelegate {
     }
 
     func playbackCoordinator(_ coordinator: FeedPlaybackCoordinator, advanceToNextFrom index: Int) {
-        guard index == focusController.focusedIndex else { return }
+        guard isFeedVisible, index == focusController.focusedIndex else { return }
         advanceToNextVideo(animated: true)
     }
 }

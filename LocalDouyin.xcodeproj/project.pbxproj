@@ -130,6 +130,15 @@
 		B1000000000000000000008C /* ContentSafetySettingsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000008C /* ContentSafetySettingsSection.swift */; };
 		B1000000000000000000008E /* NudeNetModelBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000008E /* NudeNetModelBundle.swift */; };
 		B1000000000000000000008F /* NudeNetDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000008F /* NudeNetDetector.swift */; };
+		B100000000000000000000A0 /* HighlightExcerptPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000A0 /* HighlightExcerptPreferences.swift */; };
+		B100000000000000000000A1 /* HighlightExcerptWindowSelector.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000A1 /* HighlightExcerptWindowSelector.swift */; };
+		B100000000000000000000A2 /* HighlightExcerptController.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000A2 /* HighlightExcerptController.swift */; };
+		B100000000000000000000A3 /* HighlightExcerptSettingsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000A3 /* HighlightExcerptSettingsSection.swift */; };
+		B100000000000000000000A4 /* HighlightExcerptWindowSelectorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000A4 /* HighlightExcerptWindowSelectorTests.swift */; };
+		B100000000000000000000A5 /* HighlightExcerptAnalysisPrewarm.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000A5 /* HighlightExcerptAnalysisPrewarm.swift */; };
+		B100000000000000000000A6 /* PhotoLibraryAssetCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000A6 /* PhotoLibraryAssetCache.swift */; };
+		B100000000000000000000A7 /* PhotoLibraryPlaybackTuning.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000A7 /* PhotoLibraryPlaybackTuning.swift */; };
+		B100000000000000000000A8 /* PhotoLibraryPlaybackTuningTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000A8 /* PhotoLibraryPlaybackTuningTests.swift */; };
 		B10000000000000000000090 /* NudeNet320n.onnx in Resources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000090 /* NudeNet320n.onnx */; };
 		B10000000000000000000091 /* NudeNetNMS.onnx in Resources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000091 /* NudeNetNMS.onnx */; };
 		B10000000000000000000092 /* onnxruntime in Frameworks */ = {isa = PBXBuildFile; productRef = S10000000000000000000001 /* onnxruntime */; };
@@ -258,6 +267,15 @@
 		F1000000000000000000008C /* ContentSafetySettingsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentSafetySettingsSection.swift; sourceTree = "<group>"; };
 		F1000000000000000000008E /* NudeNetModelBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NudeNetModelBundle.swift; sourceTree = "<group>"; };
 		F1000000000000000000008F /* NudeNetDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NudeNetDetector.swift; sourceTree = "<group>"; };
+		F100000000000000000000A0 /* HighlightExcerptPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HighlightExcerptPreferences.swift; sourceTree = "<group>"; };
+		F100000000000000000000A1 /* HighlightExcerptWindowSelector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HighlightExcerptWindowSelector.swift; sourceTree = "<group>"; };
+		F100000000000000000000A2 /* HighlightExcerptController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HighlightExcerptController.swift; sourceTree = "<group>"; };
+		F100000000000000000000A3 /* HighlightExcerptSettingsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HighlightExcerptSettingsSection.swift; sourceTree = "<group>"; };
+		F100000000000000000000A4 /* HighlightExcerptWindowSelectorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HighlightExcerptWindowSelectorTests.swift; sourceTree = "<group>"; };
+		F100000000000000000000A5 /* HighlightExcerptAnalysisPrewarm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HighlightExcerptAnalysisPrewarm.swift; sourceTree = "<group>"; };
+		F100000000000000000000A6 /* PhotoLibraryAssetCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoLibraryAssetCache.swift; sourceTree = "<group>"; };
+		F100000000000000000000A7 /* PhotoLibraryPlaybackTuning.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoLibraryPlaybackTuning.swift; sourceTree = "<group>"; };
+		F100000000000000000000A8 /* PhotoLibraryPlaybackTuningTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoLibraryPlaybackTuningTests.swift; sourceTree = "<group>"; };
 		F10000000000000000000090 /* NudeNet320n.onnx */ = {isa = PBXFileReference; lastKnownFileType = file; path = NudeNet320n.onnx; sourceTree = "<group>"; };
 		F10000000000000000000091 /* NudeNetNMS.onnx */ = {isa = PBXFileReference; lastKnownFileType = file; path = NudeNetNMS.onnx; sourceTree = "<group>"; };
 		F10000000000000000000050 /* LocalDouyin-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "LocalDouyin-Bridging-Header.h"; sourceTree = "<group>"; };
@@ -420,6 +438,8 @@
 			children = (
 				F10000000000000000000007 /* ContentCatalog.swift */,
 				F10000000000000000000008 /* PhotoLibraryRepository.swift */,
+				F100000000000000000000A6 /* PhotoLibraryAssetCache.swift */,
+				F100000000000000000000A7 /* PhotoLibraryPlaybackTuning.swift */,
 				F10000000000000000000009 /* FileSystemRepository.swift */,
 				F1000000000000000000000A /* BookmarkStorage.swift */,
 				F10000000000000000000022 /* FavoriteStore.swift */,
@@ -452,6 +472,7 @@
 				F1000000000000000000001D /* PlaybackMetrics.swift */,
 				F1000000000000000000006E /* LoopAudioCrossfade.swift */,
 				F1000000000000000000006F /* SwitchAudioCrossfade.swift */,
+				F100000000000000000000A2 /* HighlightExcerptController.swift */,
 			);
 			path = Playback;
 			sourceTree = "<group>";
@@ -518,6 +539,8 @@
 				F10000000000000000000068 /* AudioAnalysisCache.swift */,
 				F10000000000000000000069 /* AudioAnalysisService.swift */,
 				F1000000000000000000006A /* AudioAnalysisEngine.swift */,
+				F100000000000000000000A1 /* HighlightExcerptWindowSelector.swift */,
+				F100000000000000000000A5 /* HighlightExcerptAnalysisPrewarm.swift */,
 			);
 			path = Audio;
 			sourceTree = "<group>";
@@ -589,6 +612,7 @@
 				F10000000000000000000066 /* AudioAnalysisPreferences.swift */,
 				F10000000000000000000076 /* VisionLabPreferences.swift */,
 				F10000000000000000000087 /* ContentSafetyPreferences.swift */,
+				F100000000000000000000A0 /* HighlightExcerptPreferences.swift */,
 				F10000000000000000000077 /* VisionLabVisualTheme.swift */,
 			);
 			path = Shared;
@@ -635,6 +659,7 @@
 				F1000000000000000000006D /* AudioAnalysisSettingsSection.swift */,
 				F10000000000000000000082 /* VisionLabSettingsSection.swift */,
 				F1000000000000000000008C /* ContentSafetySettingsSection.swift */,
+				F100000000000000000000A3 /* HighlightExcerptSettingsSection.swift */,
 			);
 			path = Settings;
 			sourceTree = "<group>";
@@ -663,6 +688,8 @@
 				F10000000000000000000051 /* FaceEmbeddingServiceTests.swift */,
 				F10000000000000000000047 /* PersonPortraitArchiveTests.swift */,
 				F10000000000000000000064 /* BodyPoseCoordinateMapperTests.swift */,
+				F100000000000000000000A4 /* HighlightExcerptWindowSelectorTests.swift */,
+				F100000000000000000000A8 /* PhotoLibraryPlaybackTuningTests.swift */,
 			);
 			path = LocalDouyinTests;
 			sourceTree = "<group>";
@@ -786,6 +813,8 @@
 				B10000000000000000000005 /* Playlist.swift in Sources */,
 				B10000000000000000000007 /* ContentCatalog.swift in Sources */,
 				B10000000000000000000008 /* PhotoLibraryRepository.swift in Sources */,
+				B100000000000000000000A6 /* PhotoLibraryAssetCache.swift in Sources */,
+				B100000000000000000000A7 /* PhotoLibraryPlaybackTuning.swift in Sources */,
 				B10000000000000000000009 /* FileSystemRepository.swift in Sources */,
 				B1000000000000000000000A /* BookmarkStorage.swift in Sources */,
 				B1000000000000000000000B /* PlayerPool.swift in Sources */,
@@ -881,6 +910,11 @@
 				B1000000000000000000008C /* ContentSafetySettingsSection.swift in Sources */,
 				B1000000000000000000008E /* NudeNetModelBundle.swift in Sources */,
 				B1000000000000000000008F /* NudeNetDetector.swift in Sources */,
+				B100000000000000000000A0 /* HighlightExcerptPreferences.swift in Sources */,
+				B100000000000000000000A1 /* HighlightExcerptWindowSelector.swift in Sources */,
+				B100000000000000000000A5 /* HighlightExcerptAnalysisPrewarm.swift in Sources */,
+				B100000000000000000000A2 /* HighlightExcerptController.swift in Sources */,
+				B100000000000000000000A3 /* HighlightExcerptSettingsSection.swift in Sources */,
 				B10000000000000000000044 /* PersonLibraryBackgroundTask.swift in Sources */,
 				B10000000000000000000045 /* AIGeneratedBadge.swift in Sources */,
 				B10000000000000000000048 /* PersonLibraryDiagnostics.swift in Sources */,
@@ -905,6 +939,8 @@
 				B10000000000000000000051 /* FaceEmbeddingServiceTests.swift in Sources */,
 				B10000000000000000000047 /* PersonPortraitArchiveTests.swift in Sources */,
 				B10000000000000000000064 /* BodyPoseCoordinateMapperTests.swift in Sources */,
+				B100000000000000000000A4 /* HighlightExcerptWindowSelectorTests.swift in Sources */,
+				B100000000000000000000A8 /* PhotoLibraryPlaybackTuningTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

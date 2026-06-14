@@ -40,6 +40,7 @@ final class PlaybackScheduler {
         if !items.isEmpty {
             pool.prepare(for: items, currentIndex: currentIndex)
             prewarmPipeline.schedule(items: items, focusIndex: currentIndex)
+            HighlightExcerptAnalysisPrewarm.shared.schedule(items: items, focusIndex: currentIndex)
         }
     }
 
@@ -47,6 +48,7 @@ final class PlaybackScheduler {
         guard items.indices.contains(index) else { return }
         pool.prewarm(around: index)
         prewarmPipeline.schedule(items: items, focusIndex: index)
+        HighlightExcerptAnalysisPrewarm.shared.schedule(items: items, focusIndex: index)
     }
 
     func focus(on index: Int) {
@@ -65,6 +67,7 @@ final class PlaybackScheduler {
             metrics.recordFocusStart(at: index)
             pool.prepare(for: items, currentIndex: index)
             prewarmPipeline.schedule(items: items, focusIndex: index)
+            HighlightExcerptAnalysisPrewarm.shared.schedule(items: items, focusIndex: index)
         }
 
         delegate?.playbackScheduler(self, didFocusOn: index)

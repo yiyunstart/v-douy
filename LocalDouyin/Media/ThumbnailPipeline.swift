@@ -109,6 +109,19 @@ final class ThumbnailPipeline {
         }
     }
 
+    /// 同步读取内存 / 磁盘缓存，供切换视频时即时展示过渡封面。
+    func cachedThumbnail(for item: MediaItem, displayMetadata: VideoDisplayMetadata) -> UIImage? {
+        let cacheKey = thumbnailCacheKey(for: item.id, displayMetadata: displayMetadata)
+        if let cached = imageCache.object(forKey: cacheKey) {
+            return cached
+        }
+        if let diskImage = diskCache.read(key: cacheKey as String) {
+            imageCache.setObject(diskImage, forKey: cacheKey)
+            return diskImage
+        }
+        return nil
+    }
+
     private func thumbnailCacheKey(for itemID: String, displayMetadata: VideoDisplayMetadata) -> NSString {
         let mode = displayMetadata.isLandscape ? "fit" : "fill"
         return "\(itemID)|\(mode)" as NSString

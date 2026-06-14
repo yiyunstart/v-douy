@@ -122,8 +122,6 @@ final class FeedCell: UICollectionViewCell {
         }
         coverHiddenForVideo = true
         coverImageView.layer.removeAllAnimations()
-        UIView.animate(withDuration: duration) {
-            self.coverImageView.alpha = 0
-        }
+        coverImageView.alpha = 0
     }
 }

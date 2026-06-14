@@ -24,8 +24,13 @@ final class MediaAssetResolver {
     }
 
     func resolveAsset(for item: MediaItem) async throws -> AVAsset {
-        let playerItem = try await resolvePlayerItem(for: item)
-        return playerItem.asset
+        switch item.source {
+        case .photoLibrary:
+            return try await photoRepository.resolveAVAsset(for: item)
+        case .fileSystem:
+            let playerItem = try await resolvePlayerItem(for: item)
+            return playerItem.asset
+        }
     }
 
     func releaseScope(for item: MediaItem) {

@@ -71,17 +71,37 @@ final class PlayerPool {
         currentIndex = index
         switchCrossfade.cancel()
 
-        if shouldSwitchCrossfade(from: previousIndex, to: index),
+        if previousIndex != index,
+           items.indices.contains(previousIndex),
+           isItemReady(at: previousIndex),
+           isItemReady(at: index),
            let outgoing = player(for: previousIndex),
-           let incoming = player(for: index) {
+           let incoming = player(for: index),
+           let slotIndex = slotIndex(for: index) {
             cancelAllLoopCrossfades()
             pauseAllExceptIndices([previousIndex, index])
 
-            switchCrossfade.start(outgoing: outgoing, incoming: incoming) { [weak self] in
-                guard let self else { return }
-                self.pauseAllExcept(index)
-                completion(.success(()))
+            let item = items[index]
+            let generation = slots[slotIndex].loadGeneration
+            prepareHighlightAlignment(
+                for: item,
+                player: incoming,
+                slotIndex: slotIndex,
+                generation: generation
+            )
+
+            incoming.play()
+
+            if PlaybackPreferences.switchAudioCrossfadeEnabled {
+                switchCrossfade.start(outgoing: outgoing, incoming: incoming) { [weak self] in
+                    self?.pauseAllExcept(index)
+                }
+            } else {
+                outgoing.pause()
+                pauseAllExcept(index)
             }
+
+            completion(.success(()))
             return
         }
 
@@ -93,20 +113,24 @@ final class PlayerPool {
         }
 
         if isItemReady(at: index) {
-            slots[slotIndex].player.play()
-            completion(.success(()))
+            let player = slots[slotIndex].player
+            guard let playerItem = player.currentItem else {
+                completion(.failure(PlayerPoolError.noSlot))
+                return
+            }
+            startFocusedPlayback(
+                slotIndex: slotIndex,
+                at: index,
+                player: player,
+                playerItem: playerItem,
+                generation: slots[slotIndex].loadGeneration,
+                alignmentPolicy: previousIndex != index ? .cacheOnly : .waitForAnalysis,
+                completion: completion
+            )
             return
         }
 
         ensureLoaded(slotIndex: slotIndex, at: index, shouldPlay: true, completion: completion)
-    }
-
-    private func shouldSwitchCrossfade(from previousIndex: Int, to index: Int) -> Bool {
-        previousIndex != index
-            && PlaybackPreferences.switchAudioCrossfadeEnabled
-            && items.indices.contains(previousIndex)
-            && isItemReady(at: previousIndex)
-            && isItemReady(at: index)
     }
 
     private func cancelAllLoopCrossfades() {
@@ -204,12 +228,97 @@ final class PlayerPool {
         pauseAllExcept(index)
 
         if isItemReady(at: index) {
-            slots[slotIndex].player.play()
-            completion(.success(()))
+            let player = slots[slotIndex].player
+            guard let playerItem = player.currentItem else {
+                completion(.failure(PlayerPoolError.noSlot))
+                return
+            }
+            startFocusedPlayback(
+                slotIndex: slotIndex,
+                at: index,
+                player: player,
+                playerItem: playerItem,
+                generation: slots[slotIndex].loadGeneration,
+                completion: completion
+            )
             return
         }
 
         ensureLoaded(slotIndex: slotIndex, at: index, shouldPlay: true, completion: completion)
+    }
+
+    private func startFocusedPlayback(
+        slotIndex: Int,
+        at index: Int,
+        player: AVPlayer,
+        playerItem: AVPlayerItem,
+        generation: Int,
+        alignmentPolicy: HighlightExcerptAlignmentPolicy = .waitForAnalysis,
+        completion: @escaping (Result<Void, Error>) -> Void
+    ) {
+        let item = items[index]
+
+        guard HighlightExcerptPreferences.isEnabled else {
+            player.play()
+            waitUntilReady(
+                playerItem,
+                slotIndex: slotIndex,
+                generation: generation,
+                completion: completion
+            )
+            return
+        }
+
+        if alignmentPolicy == .cacheOnly {
+            prepareHighlightAlignment(
+                for: item,
+                player: player,
+                slotIndex: slotIndex,
+                generation: generation
+            )
+            player.play()
+            waitUntilReady(
+                playerItem,
+                slotIndex: slotIndex,
+                generation: generation,
+                completion: completion
+            )
+            return
+        }
+
+        Task { @MainActor in
+            await HighlightExcerptPlaybackAlignment.alignPlayerIfNeeded(
+                for: item,
+                player: player,
+                policy: .waitForAnalysis
+            )
+            guard self.slots.indices.contains(slotIndex),
+                  self.slots[slotIndex].loadGeneration == generation else { return }
+            player.play()
+            self.waitUntilReady(
+                playerItem,
+                slotIndex: slotIndex,
+                generation: generation,
+                completion: completion
+            )
+        }
+    }
+
+    private func prepareHighlightAlignment(
+        for item: MediaItem,
+        player: AVPlayer,
+        slotIndex: Int,
+        generation: Int
+    ) {
+        Task { @MainActor in
+            await HighlightExcerptPlaybackAlignment.alignPlayerIfNeeded(
+                for: item,
+                player: player,
+                policy: .cacheOnly
+            )
+            guard self.slots.indices.contains(slotIndex),
+                  self.slots[slotIndex].loadGeneration == generation else { return }
+        }
     }
 
     private func ensureLoaded(
@@ -229,9 +338,22 @@ final class PlayerPool {
         if slots[slotIndex].loadedItemID == item.id,
            let currentItem = player.currentItem {
             if shouldPlay {
-                player.play()
-                waitUntilReady(currentItem, slotIndex: slotIndex, generation: slots[slotIndex].loadGeneration, completion: completion)
+                startFocusedPlayback(
+                    slotIndex: slotIndex,
+                    at: index,
+                    player: player,
+                    playerItem: currentItem,
+                    generation: slots[slotIndex].loadGeneration,
+                    alignmentPolicy: .cacheOnly,
+                    completion: completion
+                )
             } else {
+                prepareHighlightAlignment(
+                    for: item,
+                    player: player,
+                    slotIndex: slotIndex,
+                    generation: slots[slotIndex].loadGeneration
+                )
                 completion(.success(()))
             }
             return
@@ -297,10 +419,27 @@ final class PlayerPool {
             await VideoMetadataProbe.storeProbedMetadata(for: item, playerItem: playerItem)
         }
 
+        guard let index = items.firstIndex(where: { $0.id == item.id }) else {
+            completion(.failure(PlayerPoolError.missingURL))
+            return
+        }
+
         if shouldPlay {
-            player.play()
-            waitUntilReady(playerItem, slotIndex: slotIndex, generation: generation, completion: completion)
+            startFocusedPlayback(
+                slotIndex: slotIndex,
+                at: index,
+                player: player,
+                playerItem: playerItem,
+                generation: generation,
+                completion: completion
+            )
         } else {
+            prepareHighlightAlignment(
+                for: item,
+                player: player,
+                slotIndex: slotIndex,
+                generation: generation
+            )
             completion(.success(()))
         }
     }
@@ -388,6 +527,11 @@ final class PlayerPool {
             queue: .main
         ) { [weak self, weak player] _ in
             guard let self, let player, let index = self.slots[slotIndex].assignedIndex else { return }
+
+            if HighlightExcerptPreferences.isEnabled {
+                return
+            }
+
             if PlaybackPreferences.endBehavior == .autoPlayNext {
                 self.onPlaybackEnded?(index)
             } else if PlaybackPreferences.loopAudioCrossfadeEnabled,
@@ -422,6 +566,13 @@ final class PlayerPool {
         item: AVPlayerItem,
         time: CMTime
     ) {
+        if HighlightExcerptPreferences.isEnabled {
+            if slots[slotIndex].loopCrossfade.isCrossfading {
+                LoopAudioCrossfade.cancel(state: &slots[slotIndex].loopCrossfade, primary: player)
+            }
+            return
+        }
+
         guard PlaybackPreferences.endBehavior == .repeatCurrent else {
             if slots[slotIndex].loopCrossfade.isCrossfading {
                 LoopAudioCrossfade.cancel(state: &slots[slotIndex].loopCrossfade, primary: player)

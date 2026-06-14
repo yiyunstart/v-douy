@@ -16,6 +16,7 @@ final class FeedViewModel {
     private var itemIDs: [String] = []
     private(set) var isFeedVisible = false
     private var needsRefreshOnAppear = false
+    private var pendingFeedResetOnAppear = false
     private var cancellables = Set<AnyCancellable>()
 
     var onItemsUpdated: ((Bool) -> Void)?
@@ -74,7 +75,8 @@ final class FeedViewModel {
         isFeedVisible = visible
         if visible, needsRefreshOnAppear {
             needsRefreshOnAppear = false
-            onItemsUpdated?(false)
+            onItemsUpdated?(pendingFeedResetOnAppear)
+            pendingFeedResetOnAppear = false
         }
     }
 
@@ -114,11 +116,15 @@ final class FeedViewModel {
     }
 
     private func handleCatalogDidChange() {
-        guard applyIfChanged(playlist: catalog.playlist) else { return }
+        let resetToStart = catalog.consumePendingFeedReset()
+        let changed = applyIfChanged(playlist: catalog.playlist)
+        guard changed || resetToStart else { return }
+
         if isFeedVisible {
-            onItemsUpdated?(false)
+            onItemsUpdated?(resetToStart)
         } else {
             needsRefreshOnAppear = true
+            pendingFeedResetOnAppear = resetToStart
         }
     }
 

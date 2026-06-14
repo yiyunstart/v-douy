@@ -12,6 +12,8 @@ struct SettingsView: View {
     @AppStorage("playback_loop_crossfade_duration") private var loopCrossfadeDuration = PlaybackPreferences.loopCrossfadeDuration
     @State private var videoCount: Int = 0
     @State private var favoriteCount: Int = 0
+    @State private var unplayedCount: Int = 0
+    @State private var playedCount: Int = 0
 
     private var sortOrder: Binding<Playlist.SortOrder> {
         Binding(
@@ -58,7 +60,18 @@ struct SettingsView: View {
                 .labelsHidden()
 
                 if sortOrder.wrappedValue == .random {
-                    Text("随机播放会打乱当前列表顺序；未播放过的视频更容易被排到前面，但仍会穿插已播放视频。")
+                    LabeledContent("未播放", value: "\(unplayedCount) 个")
+                    LabeledContent("已播放", value: "\(playedCount) 个")
+
+                    Button {
+                        catalog.shuffleRandomPlaylist()
+                        refreshCounts()
+                    } label: {
+                        Label("重新洗牌", systemImage: "shuffle")
+                    }
+                    .disabled(videoCount == 0)
+
+                    Text("随机播放时，未播放视频更容易排在前面；点「重新洗牌」会清空播放记录并对全部视频重新随机排序。")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -99,6 +112,8 @@ struct SettingsView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
+
+                HighlightExcerptSettingsSection()
             }
 
             VisionLabSettingsSection()
@@ -142,6 +157,9 @@ struct SettingsView: View {
     private func refreshCounts() {
         videoCount = catalog.videoCount
         favoriteCount = FavoriteStore.shared.count
+        let stats = catalog.randomPlaybackStats
+        unplayedCount = stats.unplayed
+        playedCount = stats.played
     }
 }
 

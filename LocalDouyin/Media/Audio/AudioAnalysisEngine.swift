@@ -134,6 +134,7 @@ final class AudioAnalysisEngine: NSObject {
         guard let profile else { return }
 
         if AudioAnalysisPreferences.skipLeadingSilenceEnabled,
+           !HighlightExcerptPreferences.isEnabled,
            !didSkipLeadingSilence,
            let silenceEnd = profile.leadingSilenceEnd,
            silenceEnd > 0.05 {

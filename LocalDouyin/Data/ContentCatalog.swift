@@ -20,6 +20,7 @@ final class ContentCatalog {
 
     private(set) var playlist = Playlist()
     private(set) var folderBookmarks: [URL] = []
+    private var pendingFeedReset = false
 
     private let photoRepository = PhotoLibraryRepository()
     private let fileRepository = FileSystemRepository()
@@ -93,6 +94,30 @@ final class ContentCatalog {
         updated.applySort()
         playlist = updated
         changePublisher.send()
+    }
+
+    /// 随机模式下手动洗牌：清空播放记录，全部视频重新均匀随机排序。
+    func shuffleRandomPlaylist() {
+        guard !playlist.items.isEmpty else { return }
+        var updated = playlist
+        updated.sortOrder = .random
+        updated.items = PlayHistoryStore.shared.freshShuffle(updated.items)
+        playlist = updated
+        pendingFeedReset = true
+        changePublisher.send()
+    }
+
+    func consumePendingFeedReset() -> Bool {
+        defer { pendingFeedReset = false }
+        return pendingFeedReset
+    }
+
+    var randomPlaybackStats: (unplayed: Int, played: Int) {
+        let items = playlist.items
+        return (
+            unplayed: PlayHistoryStore.shared.unplayedCount(in: items),
+            played: PlayHistoryStore.shared.playedCount(in: items)
+        )
     }
 
     var isPhotoLibrarySourceEnabled: Bool {

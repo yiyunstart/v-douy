@@ -63,6 +63,7 @@ final class PrewarmPipeline {
         inFlightPrepare.removeAll()
         inFlightMetadata.removeAll()
         metadataCache.removeAll()
+        Task { await PhotoLibraryAssetCache.shared.clear() }
     }
 
     private func enqueue(item: MediaItem, stage: PrewarmStage) {
@@ -158,6 +159,7 @@ final class PrewarmPipeline {
 
         metadataCache.keys.filter { !validIDs.contains($0) }.forEach { metadataCache.removeValue(forKey: $0) }
         inFlightMetadata = inFlightMetadata.intersection(validIDs)
+        Task { await PhotoLibraryAssetCache.shared.prune(keeping: validIDs) }
     }
 
     private func windowIndices(focusIndex: Int, count: Int, radius: Int) -> Set<Int> {

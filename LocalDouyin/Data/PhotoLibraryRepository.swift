@@ -54,7 +54,9 @@ final class PhotoLibraryRepository {
 
     func resolvePlayerItem(for item: MediaItem) async throws -> AVPlayerItem {
         let avAsset = try await resolveAVAsset(for: item)
-        return await AVPlayerItem(asset: avAsset)
+        let playerItem = AVPlayerItem(asset: avAsset)
+        PhotoLibraryPlaybackTuning.configure(playerItem: playerItem, mediaItem: item)
+        return playerItem
     }
 
     func resolveAVAsset(for item: MediaItem) async throws -> AVAsset {
@@ -62,12 +64,13 @@ final class PhotoLibraryRepository {
             throw PhotoLibraryRepositoryError.fetchFailed
         }
 
-        let assets = PHAsset.fetchAssets(withLocalIdentifiers: [item.id], options: nil)
-        guard let asset = assets.firstObject else {
-            throw PhotoLibraryRepositoryError.fetchFailed
+        return try await PhotoLibraryAssetCache.shared.asset(for: item.id) {
+            let assets = PHAsset.fetchAssets(withLocalIdentifiers: [item.id], options: nil)
+            guard let asset = assets.firstObject else {
+                throw PhotoLibraryRepositoryError.fetchFailed
+            }
+            return try await self.requestAVAsset(for: asset)
         }
-
-        return try await requestAVAsset(for: asset)
     }
 
     private func requestAVAsset(for asset: PHAsset) async throws -> AVAsset {
