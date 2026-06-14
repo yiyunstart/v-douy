@@ -1,0 +1,146 @@
+# 功能说明
+
+## 应用结构
+
+应用采用底部 **TabBar** 三页布局：
+
+```mermaid
+flowchart TB
+    Tab[MainTabBarController]
+    Tab --> Feed[播放 FeedViewController]
+    Tab --> Favorites[收藏 FeedViewController favorites scope]
+    Tab --> Settings[设置 SettingsView SwiftUI]
+    Settings --> Source[内容来源 SourceSelectionViewController]
+```
+
+---
+
+## 播放（Feed）
+
+抖音式竖滑全屏播放页，v0.2 采用 **FocusIndexController + FeedPlaybackCoordinator + PlaybackScheduler + 封面 crossfade**。
+
+### 交互
+
+| 手势 / 操作 | 行为 |
+|-------------|------|
+| 上滑 / 下滑 | 切换视频（`FocusIndexController` 更新焦点） |
+| 点击画面 | 暂停 / 继续（`PlaybackScheduler.togglePlayPause`） |
+| 右侧爱心 | 收藏 / 取消收藏当前视频（仅播放 Tab） |
+| App 进入后台 | 自动暂停 |
+
+### 视觉（v0.2）
+
+- Cell 先展示 **ThumbnailPipeline** 加载的封面
+- 视频 ready 后 **FullscreenPlayerHostView** 全屏播放
+- 封面 0.2s crossfade 淡出，**FullscreenPlayerHostView** 全屏播放（Cell 不挂 Layer）
+- 底部显示视频名称
+- **横竖屏策略**（`VideoDisplayMetadata`，阈值 1.0）：竖屏 `aspectFill` 铺满；横屏/方形 `aspectFit` 宽度撑满、上下黑边。元数据由 `VideoAspectCache` + `VideoMetadataProbe`（Prewarm / PlayerPool 单次 resolve）提供
+
+### 列表焦点
+
+- 来源开关、收藏变更等刷新播放列表时，**按当前视频 id 保留焦点**（`FeedFocusResolver`），避免跳回第一条
+
+---
+
+## 收藏
+
+- 底部 Tab **收藏** 展示已收藏视频的 Feed（与播放页相同的竖滑体验）
+- 收藏 Tab 右侧爱心为 **取消收藏**（实心粉心）
+- 收藏状态保存在 `UserDefaults`（`FavoriteStore`），按 `MediaItem.id` 标识
+- 在播放页点击右侧 **爱心** 可收藏；已收藏显示实心粉色爱心
+- 取消收藏后，收藏 Tab 列表会自动刷新并保持当前位置（若仍有下一条）
+
+---
+
+## 内容来源
+
+入口：**设置 → 内容来源**（`SourceSelectionViewController`）。
+
+管理本地视频来源，合并为统一播放列表；每个来源可单独 **开关**，默认全开，选择持久化于 `SourceEnablementStore`。
+
+### 相册视频
+
+- 使用 **Photos Framework** 读取 `PHAsset`（仅 `mediaType == video`），索引 `pixelWidth/Height`
+- 列表行带 **UISwitch**：关闭后不参与播放
+- 未授权时点击行请求权限或跳转系统设置
+- 相册项播放 URL 需异步 resolve（支持 iCloud 视频，`isNetworkAccessAllowed = true`）
+- 相册加载失败时 `ContentCatalog.reload()` **抛出错误**（不再静默忽略）
+
+### 本地文件夹
+
+- 通过 **Document Picker** 选择文件夹（非拷贝模式）
+- 每个已添加文件夹独立 **UISwitch** + 左滑移除
+- Bookmark 写入 `UserDefaults`，应用重启后自动恢复
+
+### 刷新
+
+导航栏 **刷新** 按钮会重新执行 `ContentCatalog.reload()`，合并相册与所有已授权文件夹的视频。
+
+---
+
+## 设置（Settings）
+
+SwiftUI `Form` 页面：
+
+| 区块 | 说明 |
+|------|------|
+| 内容 | **内容来源** NavigationLink → UIKit 来源管理页 |
+| 播放列表 | 视频/收藏数量 |
+| 播放顺序 / 播完 / 静音 | 见下表 |
+
+| 选项 | 存储键 | 说明 |
+|------|--------|------|
+| 播放顺序 | `playlist_sort_order` | 最新 / 最早 / 名称 / **随机播放**（未播放视频权重更高） |
+| 播完以后 | `playback_end_behavior` | **重复播放当前视频** / **自动播放下一条** |
+| 默认静音 | `playback_muted` | 已接入播放器静音 |
+| 版本 / 说明 | — | 静态展示 |
+
+播放顺序变更后立即重排 Feed 列表。播完行为在 `PlayerPool` 中生效：重复当前会 seek 到开头继续播；自动下一条会滑到下一个视频（最后一条则停住）。
+
+**播放记录**：视频开始播放（首帧就绪）后写入 `PlayHistoryStore`（`UserDefaults`）。随机播放时使用加权排序（未播放权重 3、已播放权重 1），未看过的更容易排在前面，但列表中仍会穿插已播放视频。内容刷新时会清理已不存在视频的播放记录。
+
+**播放引擎**：`PlaybackEngine` 单例，播放/收藏 Tab 共享同一套 `PlayerPool`（最多 3 个 AVPlayer）。切换 Tab 时 suspend/resume，避免双份解码资源。
+
+### 人员库（v0.4 · P1）
+
+入口：**设置 → 人员库**（总开关默认关，首次开启需同意隐私说明）。
+
+| 能力 | 说明 |
+|------|------|
+| 播放采样 + 后台全库索引 | 默认后台索引开；设置页显示索引进度 |
+| Feed 头像栈 | 右上最多 3 人；**点头像**可跳到出镜时刻或「只看 TA 的视频」 |
+| 人员管理 | 全部 / **待确认** inbox；确认、删除、**移出**（拆分为新 Person）、**合并到…** |
+| AI 文案 | 规则昵称 + 简介；带 `[ai]` Badge；用户改名后 Badge 消失 |
+| 人物弹幕 | JSON 模板随机；最多 5 条同屏；可随响度变化 |
+| BGProcessingTask | 充电息屏时系统可加速补扫未索引视频 |
+
+**封面缓存**：内存 NSCache + 磁盘 LRU（`Caches/thumbnails`，最多 200 张）。文件夹视频封面/metadata 走 `BookmarkAccessManager` security scope。
+
+---
+
+## 规划中功能
+
+| 功能 | 文档 |
+|------|------|
+| 人员库 Phase 2.5（人体 / 背影兜底） | [人员库 PRD §9.1.2](person-library.md#912-人体背影兜底phase-2--p2) |
+| 人员库 Phase 3（PlayHistory 联动、本地通知等） | [产品方案 v0.7](person-library.md) |
+| 宠物库 · 画面主体（实验） | [视觉索引扩展 v0.2](visual-library-extension.md) |
+
+---
+
+## 已实现 · 人员库
+
+详见 [功能说明 — 人员库](features.md#人员库v04--p1) 与 [人员库 PRD v0.7](person-library.md)。扩展规划见 [视觉索引扩展](visual-library-extension.md)。
+
+---
+
+## 不支持的功能（by design）
+
+以下能力** intentionally 不在范围内**：
+
+- 网络视频 / 流媒体
+- 上传、分享、评论、点赞
+- 推荐算法
+- 用户账号体系
+
+如需扩展，见 [开发指南 — 路线图](development.md#roadmap)。

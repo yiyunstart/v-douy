@@ -1,0 +1,98 @@
+# 快速开始
+
+## 环境要求
+
+| 工具 | 版本 |
+|------|------|
+| macOS | 建议 Sonoma 或更高 |
+| Xcode | 16.x（已验证 16.2） |
+| iOS 部署目标 | 16.0+ |
+| Apple 开发者账号 | 模拟器可选；真机需 Personal Team 或付费账号 |
+
+## 获取代码
+
+```bash
+git clone <repo-url> ios-douy
+cd ios-douy
+```
+
+## 打开工程
+
+```bash
+open LocalDouyin.xcodeproj
+```
+
+## 配置签名
+
+1. 在 Xcode 中选择 **LocalDouyin** target
+2. 打开 **Signing & Capabilities**
+3. 勾选 **Automatically manage signing**
+4. **Team** 选择你的 Apple ID（Personal Team）
+
+当前工程预设：
+
+| 配置项 | 值 |
+|--------|-----|
+| Bundle Identifier | `com.qitengfei.LocalDouyin` |
+| Development Team | 按本机证书配置（如 `K5W88CM286`） |
+
+!!! note "Team 未配置"
+    若出现 `Signing requires a development team`，请到 **Xcode → Settings → Accounts** 登录 Apple ID，再在 Signing 页选择 Team。
+
+## 运行
+
+1. 选择 **iPhone 模拟器** 或已连接的真机
+2. `Cmd + R` 运行
+
+## 首次使用
+
+应用启动后有三个 Tab：
+
+| Tab | 操作 |
+|-----|------|
+| **播放** | 初次为空，需先添加内容 |
+| **内容** | 授权相册 **或** 添加本地文件夹 |
+| **设置** | 静音、排序等（部分选项待接入） |
+
+推荐流程：
+
+1. 进入 **内容** → 点击 **相册视频**，授权相册访问
+2. 或点击 **添加文件夹**，从「文件」App 选择含视频的目录
+3. 点击右上角 **刷新**，同步索引
+4. 回到 **播放** Tab 上下滑动浏览
+
+## 命令行编译
+
+```bash
+xcodebuild \
+  -project LocalDouyin.xcodeproj \
+  -scheme LocalDouyin \
+  -destination 'platform=iOS Simulator,name=iPhone 16' \
+  build
+```
+
+## 构建文档站点
+
+```bash
+python3 -m venv .venv-docs
+source .venv-docs/bin/activate
+pip install -r requirements-docs.txt
+mkdocs serve
+```
+
+浏览器访问 <http://127.0.0.1:8000> 预览文档。
+
+生成静态站点：
+
+```bash
+mkdocs build
+# 输出目录：site/
+```
+
+## 权限说明
+
+应用会在 Info.plist 中声明相册访问用途：
+
+> 用于播放相册中的本地视频。
+
+文件夹访问通过 `UIDocumentPickerViewController` 获取用户授权，并使用 **Security-Scoped Bookmark** 持久化，无需额外 plist 键。

@@ -1,0 +1,68 @@
+site_name: LocalDouyin
+site_description: 本地版抖音 — iOS 竖滑视频播放 App 文档
+site_author: qitengfei
+
+repo_name: ios-douy
+repo_url: https://github.com/qitengfei/ios-douy
+
+theme:
+  name: material
+  language: zh
+  palette:
+    - scheme: default
+      primary: deep orange
+      accent: amber
+      toggle:
+        icon: material/brightness-7
+        name: 切换到深色模式
+    - scheme: slate
+      primary: deep orange
+      accent: amber
+      toggle:
+        icon: material/brightness-4
+        name: 切换到浅色模式
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.expand
+    - toc.follow
+    - search.suggest
+    - content.code.copy
+
+nav:
+  - 首页: index.md
+  - 快速开始: getting-started.md
+  - 功能说明: features.md
+  - 架构设计: architecture.md
+  - 专业播放架构: professional-playback.md
+  - 模块参考: modules.md
+  - 人员库 · 产品方案: person-library.md
+  - 人员库 · 研发计划: person-library-dev-plan.md
+  - 视觉索引扩展 · 宠物与主体: visual-library-extension.md
+  - 开发指南: development.md
+
+markdown_extensions:
+  - admonition
+  - pymdownx.details
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed:
+      alternate_style: true
+  - toc:
+      permalink: true
+
+plugins:
+  - search:
+      lang:
+        - zh
+        - en
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/qitengfei/ios-douy
+
+copyright: Copyright &copy; 2026 LocalDouyin

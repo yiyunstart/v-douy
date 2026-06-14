@@ -1,0 +1,134 @@
+# 模块参考
+
+## App
+
+| 文件 | 说明 |
+|------|------|
+| `AppDelegate.swift` | `@main` 入口 |
+| `SceneDelegate.swift` | Window + `MainTabBarController` |
+| `MainTabBarController.swift` | 三 Tab，共享 `ContentCatalog.shared` |
+
+---
+
+## Domain
+
+| 文件 | 说明 |
+|------|------|
+| `MediaItem.swift` | 统一媒体模型，含 `accessScopeURL` |
+| `Playlist.swift` | 列表容器与排序 |
+
+---
+
+## Data
+
+| 文件 | 说明 |
+|------|------|
+| `ContentCatalog.swift` | 聚合相册 + 文件夹索引 |
+| `PhotoLibraryRepository.swift` | PHAsset 列表与 `resolvePlayerItem` |
+| `FileSystemRepository.swift` | 递归扫描视频文件 |
+| `BookmarkStorage.swift` | 文件夹 Bookmark 持久化 |
+
+---
+
+## Scroll
+
+### FocusIndexController.swift
+
+| API | 说明 |
+|-----|------|
+| `pageIndex(for:)` | 从 ScrollView offset 计算页码 |
+| `updateFocus(from:force:)` | index 变化时通知 delegate |
+| `itemCountProvider` | 列表条数闭包 |
+
+---
+
+## Playback
+
+### PlaybackScheduler.swift
+
+播放调度中枢，`@MainActor`。详见 [专业播放架构](professional-playback.md)。
+
+### PlayerPool.swift
+
+3 槽位 `AVPlayer`（无 Layer），`loadGeneration` 防竞态；优先消费 `PrewarmPipeline.consumePreparedItem`。
+
+### PrewarmPipeline.swift
+
+三阶段：`metadata` / `prepare` / `play`；prepare 产出由 Pool 消费，trim 时释放未用 scope。
+
+### MediaAssetResolver.swift
+
+统一 resolve `AVPlayerItem`，委托 `BookmarkAccessManager`。
+
+### PlaybackMetrics.swift
+
+`time_to_first_frame` 日志。
+
+---
+
+## Media
+
+### ThumbnailPipeline.swift
+
+相册 + 文件首帧封面，`NSCache` 缓存。
+
+### BookmarkAccessManager.swift
+
+Security-Scoped 引用计数。
+
+---
+
+## Render
+
+### FullscreenPlayerHostView.swift
+
+全屏 `AVPlayerLayer` 宿主，与 Cell 解耦。
+
+---
+
+## Features / Feed
+
+| 文件 | 说明 |
+|------|------|
+| `FeedViewController.swift` | CollectionView + Scheduler + Host |
+| `FeedCell.swift` | 封面 ImageView + crossfade |
+| `FeedLayout.swift` | 垂直分页吸附 |
+| `FeedViewModel.swift` | 订阅 Catalog，`@MainActor` |
+
+**Feed 约束**：不直接调用 `PlayerPool`，仅通过 `FocusIndexController` → `PlaybackScheduler`。
+
+---
+
+## Features / SourcePicker & Settings
+
+与 v0.1 相同，见 [功能说明](features.md)。
+
+---
+
+## Shared
+
+`AppAppearance.swift` — 透明导航栏 / TabBar 样式。
+
+---
+
+## Domain / PersonLibrary
+
+| 文件 | 说明 |
+|------|------|
+| `PersonDanmakuService.swift` | 人物弹幕；`TemplatePersonDanmakuBackend` |
+| `PersonAISuggestionService.swift` | 昵称 / 简介；`RulePersonAISuggestionBackend` |
+| `PersonPersonalityPolicy.swift` | 规则性格原型 + 口癖 |
+| `PlaceholderNameGenerator.swift` | UUID 稳定规则外号 |
+| `PersonDanmakuBackend.swift` / `PersonAISuggestionBackend.swift` | 协议 + 模板 / 规则实现 |
+
+---
+
+## 已移除（v0.2）
+
+| 模块 | 替代 |
+|------|------|
+| `PlaybackCoordinator` | `PlaybackScheduler` |
+| `PreloadManager` | `PrewarmPipeline` |
+| `PlayerCellBinding` / Cell 内 Layer | `FullscreenPlayerHostView` |
+| `ThumbnailCache` | `ThumbnailPipeline` |
+| `AVPlayer+Loop.swift` | `PlayerPool` 槽位 loop observer |
