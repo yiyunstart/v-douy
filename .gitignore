@@ -1,15 +1,21 @@
-# Xcode
+# Xcode / build
 build/
 DerivedData/
 *.xcuserstate
 *.xcuserdatad/
 xcuserdata/
+*.moved-aside
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
 
 # Swift Package Manager
 .build/
 Packages/
 Package.pins
 Package.resolved
+.swiftpm/xcode/xcuserdata/
 
 # macOS
 .DS_Store
@@ -20,3 +26,21 @@ Pods/
 # MkDocs
 site/
 .venv-docs/
+
+# Local test media (large binaries)
+TestMedia/
+
+# Third-party caches and duplicate checkouts
+ThirdParty/**/.cache/
+ThirdParty/onnxruntime-spm-tmp/
+ThirdParty/OnnxRuntime/
+
+# Redundant vendor archives (extracted trees are vendored)
+ThirdParty/InspireFace/*.zip
+ThirdParty/InspireFace/test_res/
+
+# Script download cache
+scripts/models/*.zip
+
+# Scratch / recovery artifacts
+.recovery-test
