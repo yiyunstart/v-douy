@@ -47,7 +47,7 @@ final class AudioAnalysisEngine: NSObject {
 
         attachedPlayer = player
         self.mediaItem = mediaItem
-        profile = AudioAnalysisCache.shared.load(mediaItemID: mediaItem.id)
+        profile = AudioAnalysisCache.shared.load(mediaItemID: mediaItem.id, item: mediaItem)
         beatPulse = 0
         rhythmScore = 0
         didSkipLeadingSilence = false
@@ -116,7 +116,7 @@ final class AudioAnalysisEngine: NSObject {
 
                 let analyzed = try await AudioAnalysisService.analyze(asset: asset, mediaItemID: mediaItem.id)
                 guard !Task.isCancelled else { return }
-                AudioAnalysisCache.shared.store(analyzed)
+                AudioAnalysisCache.shared.store(analyzed, item: mediaItem)
 
                 await MainActor.run { [weak self] in
                     guard let self,

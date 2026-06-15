@@ -107,10 +107,13 @@ SwiftUI `Form` 页面：
 
 | 能力 | 说明 |
 |------|------|
-| 音轨分析 | `AudioAnalysisEngine` 预分析响度/节拍，结果缓存于 `AudioAnalysisCache` |
+| 音轨分析 | `AudioAnalysisEngine` 预分析响度/节拍，结果持久化于 `AudioAnalysisCache` |
 | 10 秒节选 | 自动 seek 到高能窗口起点，播满约 10 秒后切下一条 |
-| 预分析 | `HighlightExcerptAnalysisPrewarm` 对焦点 ±2 条排队分析 |
+| 预分析 | `MediaAnalysisScheduler` 对焦点 ±N 调度音轨 / 安全 / 视觉分析 |
 | Feed 按钮 | 播放页 ⚡ 按钮可快速开关 |
+
+**当前实现：** [高能节选 · 多段随机](highlight-excerpt.md) — 多候选段、随机未播段、节选时长/策略等均可配置（设置 → 播放 → 高能节选）。  
+分析结果统一缓存与扩展能力（场景、Shot、显著性封面等，**不含 OCR/转写**）见 [媒体分析存储与扩展路线](media-analysis-store.md)。播放 Hint / 冷启动恢复见 [播放持久化缓存](playback-cache.md)。
 
 ### Vision Lab
 
@@ -122,7 +125,7 @@ SwiftUI `Form` 页面：
 
 入口：**设置 → 内容安全**（`ContentSafetySettingsSection`）。
 
-基于 **NudeNet**（ONNX Runtime + CoreML）的本地检测 overlay；可配置采样间隔、置信度与类别开关。
+基于 **NudeNet**（ONNX Runtime + CoreML）的本地检测 overlay；可配置采样间隔、置信度与类别开关。检测结果持久化于 `ContentSafetyAnalysisCache`（`MediaAnalysis/safety/`，见 [分析结果持久化缓存](analysis-cache.md)）；播放时 cache hit 跳过推理，后台可预扫描。
 
 ### 音轨分析可视化
 
@@ -142,6 +145,8 @@ SwiftUI `Form` 页面：
 | AI 文案 | 规则昵称 + 简介；带 `[ai]` Badge；用户改名后 Badge 消失 |
 | 人物弹幕 | JSON 模板随机；最多 5 条同屏；可随响度变化 |
 | BGProcessingTask | 充电息屏时系统可加速补扫未索引视频 |
+
+技术细节见 [人员库 v1](person-library.md)；**v2 业界标准设计**见 [person-library-v2.md](person-library-v2.md)。
 
 **封面缓存**：内存 NSCache + 磁盘 LRU（`Caches/thumbnails`，最多 200 张）。文件夹视频封面/metadata 走 `BookmarkAccessManager` security scope。
 

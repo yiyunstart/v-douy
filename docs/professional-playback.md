@@ -1,5 +1,8 @@
 # 专业级播放架构
 
+!!! tip "持久化缓存方案"
+    播放预热与高能节选的可落盘设计见 [播放持久化缓存](playback-cache.md)。分析结果统一索引见 [媒体分析存储与扩展路线](media-analysis-store.md)。
+
 LocalDouyin v0.2 采用面向**高流畅度竖滑 Feed** 的分层架构，目标：
 
 | KPI | 目标 |

@@ -92,7 +92,43 @@ final class ThumbnailPipeline {
             let target = index + offset
             guard items.indices.contains(target) else { continue }
             let item = items[target]
-            loadThumbnail(for: item, size: size, displayMetadata: metadataProvider.metadata(for: item)) { _ in }
+            let metadata = metadataProvider.metadata(for: item)
+            loadThumbnail(for: item, size: size, displayMetadata: metadata) { _ in }
+            if let profile = VisionAnalysisCache.shared.load(mediaItemID: item.id, item: item),
+               let time = profile.bestThumbnailTime {
+                prefetchTimedThumbnail(for: item, at: time, size: size, displayMetadata: metadata)
+            }
+            if HighlightExcerptPreferences.isEnabled,
+               let start = PlaybackCacheStore.shared.hint(for: item.id)?.highlightStart {
+                prefetchTimedThumbnail(for: item, at: start, size: size, displayMetadata: metadata)
+            }
+        }
+    }
+
+    func prefetchVisionThumbnail(for item: MediaItem, profile: VisionAnalysisProfile) {
+        guard let time = profile.bestThumbnailTime else { return }
+        let metadata = VideoDisplayMetadataProvider().metadata(for: item)
+        prefetchTimedThumbnail(for: item, at: time, size: CGSize(width: 720, height: 1280), displayMetadata: metadata)
+    }
+
+    func prefetchTimedThumbnail(
+        for item: MediaItem,
+        at time: TimeInterval,
+        size: CGSize,
+        displayMetadata: VideoDisplayMetadata
+    ) {
+        let cacheKey = timedThumbnailCacheKey(for: item.id, time: time, displayMetadata: displayMetadata)
+        if diskCache.read(key: cacheKey as String) != nil { return }
+
+        Task {
+            do {
+                let asset = try await MediaAssetResolver().resolveAsset(for: item)
+                let cgImage = try await VisionFrameBus.shared.frame(for: item.id, asset: asset, at: time)
+                let image = UIImage(cgImage: cgImage)
+                store(image, cacheKey: cacheKey)
+            } catch {
+                // 关键帧封面失败时静默降级。
+            }
         }
     }
 
@@ -125,6 +161,16 @@ final class ThumbnailPipeline {
     private func thumbnailCacheKey(for itemID: String, displayMetadata: VideoDisplayMetadata) -> NSString {
         let mode = displayMetadata.isLandscape ? "fit" : "fill"
         return "\(itemID)|\(mode)" as NSString
+    }
+
+    private func timedThumbnailCacheKey(
+        for itemID: String,
+        time: TimeInterval,
+        displayMetadata: VideoDisplayMetadata
+    ) -> NSString {
+        let mode = displayMetadata.isLandscape ? "fit" : "fill"
+        let ms = Int((time * 1_000).rounded())
+        return "\(itemID)|\(mode)|t\(ms)" as NSString
     }
 
     private func loadPhotoThumbnail(

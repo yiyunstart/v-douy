@@ -76,7 +76,7 @@ ios-douy/
 | 类别 | 文档 |
 |------|------|
 | 上手 | [快速开始](getting-started.md) · [功能说明](features.md) |
-| 架构 | [架构设计](architecture.md) · [专业播放架构](professional-playback.md) · [模块参考](modules.md) |
+| 架构 | [架构设计](architecture.md) · [专业播放架构](professional-playback.md) · [播放持久化缓存](playback-cache.md) · [分析结果持久化缓存](analysis-cache.md) · [媒体分析存储](media-analysis-store.md) · [高能节选](highlight-excerpt.md) · [人员库 v1](person-library.md) · [人员库 v2](person-library-v2.md) · [模块参考](modules.md) |
 | 开发 | [开发指南](development.md) |
 
 ## 本地预览文档

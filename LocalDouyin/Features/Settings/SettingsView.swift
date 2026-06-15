@@ -116,11 +116,17 @@ struct SettingsView: View {
                 HighlightExcerptSettingsSection()
             }
 
+            PlaybackCacheSettingsSection()
+
+            VisionAnalysisSettingsSection()
+
             VisionLabSettingsSection()
 
             ContentSafetySettingsSection()
 
             AudioAnalysisSettingsSection()
+
+            MediaAnalysisCacheSettingsSection()
 
             PersonLibrarySettingsSection(catalog: catalog)
 

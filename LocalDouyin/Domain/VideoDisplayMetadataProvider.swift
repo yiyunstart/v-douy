@@ -14,6 +14,9 @@ final class VideoDisplayMetadataProvider: VideoDisplayMetadataProviding {
     }
 
     func metadata(for item: MediaItem) -> VideoDisplayMetadata {
+        if let hint = PlaybackCacheStore.shared.hint(for: item.id) {
+            return hint.displayMetadata
+        }
         if let cached = cache.metadata(for: item.id) {
             return cached
         }

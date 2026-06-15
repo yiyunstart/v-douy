@@ -220,6 +220,8 @@ final class FeedPlaybackCoordinator: PlaybackSchedulerDelegate {
 
     func playbackScheduler(_ scheduler: PlaybackScheduler, didFocusOn index: Int) {
         prefetchThumbnails(around: index)
+        guard items.indices.contains(index) else { return }
+        PlaybackCacheStore.shared.scheduleSessionSave(focusItemID: items[index].id)
     }
 
     func playbackScheduler(_ scheduler: PlaybackScheduler, didBecomeReadyToPlay index: Int, player: AVPlayer) {

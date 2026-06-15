@@ -105,11 +105,16 @@ Security-Scoped 引用计数。
 
 | 目录 / 文件 | 说明 |
 |-------------|------|
-| `Media/Audio/` | 音轨分析、`HighlightExcerptAnalysisPrewarm` |
+| `Media/Audio/` | 音轨分析、`HighlightExcerptPicker`、`MediaAnalysisScheduler` |
 | `Media/ContentSafety/` | NudeNet 检测 overlay |
 | `Media/VisionLab/` | 人体关键点 / 动作 overlay |
-| `Media/PersonLibrary/` | 人脸索引、Feed 采样、弹幕 |
-| `Playback/HighlightExcerptController.swift` | 高能节选窗口与计时 |
+| `Media/PersonLibrary/` | 人脸索引、Feed 采样、弹幕（[人员库文档](person-library.md)） |
+| `Playback/HighlightExcerptController.swift` | 高能节选窗口与计时（[多段随机](highlight-excerpt.md)） |
+| `Data/PlaybackCacheStore.swift` | 播放 Hint / Session / manifest（[播放持久化缓存](playback-cache.md)） |
+| `Data/MediaAnalysis/MediaAnalysisStore.swift` | 分析缓存统一门面（[媒体分析存储](media-analysis-store.md)） |
+| `Media/MediaAnalysisScheduler.swift` | 音轨 / 安全 / 视觉统一调度 |
+| `Media/VisionFrameBus.swift` | 共享抽帧 LRU |
+| `Media/VisionAnalysisService.swift` | 显著性、场景、动物、Shot、质量分 |
 
 ---
 
@@ -126,6 +131,8 @@ Security-Scoped 引用计数。
 ---
 
 ## Domain / PersonLibrary
+
+详见 [人员库 v1](person-library.md) 与 **[人员库 v2 设计（业界标准）](person-library-v2.md)**。
 
 | 文件 | 说明 |
 |------|------|

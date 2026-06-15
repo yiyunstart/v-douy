@@ -69,7 +69,8 @@ final class ContentCatalog {
 
         PlayHistoryStore.shared.prune(validIDs: Set(items.map(\.id)))
         VideoAspectCache.shared.prune(validIDs: Set(items.map(\.id)))
-        AudioAnalysisCache.shared.prune(validIDs: Set(items.map(\.id)))
+        MediaAnalysisStore.reconcile(items: items)
+        PlaybackCacheStore.shared.reconcile(items: items)
 
         var playlist = Playlist(items: items, sortOrder: PlaybackPreferences.sortOrder)
         playlist.applySort()
@@ -83,6 +84,7 @@ final class ContentCatalog {
             self.playlist = sortedPlaylist
             self.changePublisher.send()
             PersonLibraryEngine.shared.catalogDidReload(items: sortedPlaylist.items)
+            MediaAnalysisScheduler.shared.scheduleBackground(items: sortedPlaylist.items, limit: 20)
         }
     }
 
@@ -159,7 +161,8 @@ final class ContentCatalog {
         PlayHistoryStore.shared.remove(id: item.id)
         VideoAspectCache.shared.remove(id: item.id)
         ThumbnailPipeline.shared.invalidateThumbnail(for: item.id)
-        AudioAnalysisCache.shared.remove(mediaItemID: item.id)
+        MediaAnalysisStore.remove(mediaItemID: item.id)
+        PlaybackCacheStore.shared.remove(mediaItemID: item.id)
         try? PersonLibraryStore.shared.resetMediaItemForReindexing(item.id)
 
         try await reload()

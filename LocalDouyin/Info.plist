@@ -5,6 +5,7 @@
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>com.qitengfei.LocalDouyin.person-library-index</string>
+		<string>com.qitengfei.LocalDouyin.media-analysis-prewarm</string>
 	</array>
 	<key>UIBackgroundModes</key>
 	<array>

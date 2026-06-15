@@ -6,33 +6,36 @@ final class HighlightExcerptController {
     var onExcerptFinished: ((Int) -> Void)?
 
     private weak var player: AVPlayer?
+    private var mediaItem: MediaItem?
     private var mediaItemID: String?
     private var focusedIndex = 0
     private var window: HighlightExcerptWindow?
+    private var scoredWindow: ScoredHighlightWindow?
     private var timeObserver: Any?
     private var analysisTask: Task<Void, Never>?
     private var isTrackingDeadline = false
     private var hasFinished = false
 
-    /// 新视频或用户主动重开节选。
     func activate(player: AVPlayer, mediaItem: MediaItem, index: Int) {
         deactivate()
         guard HighlightExcerptPreferences.isEnabled else { return }
 
         self.player = player
+        self.mediaItem = mediaItem
         mediaItemID = mediaItem.id
         focusedIndex = index
         installTimeObserver(on: player)
 
-        if let cachedWindow = HighlightExcerptAnalysisPrewarm.shared.window(for: mediaItem.id) {
-            applyWindow(cachedWindow, player: player, resumePlaybackIfPaused: false)
+        if let sessionWindow = HighlightExcerptSessionCache.window(for: mediaItem.id),
+           let profile = AudioAnalysisCache.shared.load(mediaItemID: mediaItem.id, item: mediaItem),
+           profile.duration > 0 {
+            applyWindow(sessionWindow, scored: HighlightExcerptSessionCache.scoredWindow(for: mediaItem.id), player: player, resumePlaybackIfPaused: false)
             return
         }
 
         loadProfileAndApplyWindow(for: mediaItem, player: player)
     }
 
-    /// 离开 Feed / 切 Tab：保留窗口与进度，仅移除计时观察。
     func suspend() {
         removeTimeObserver()
         analysisTask?.cancel()
@@ -40,7 +43,6 @@ final class HighlightExcerptController {
         player = nil
     }
 
-    /// 回到 Feed：同一视频且节选未完成时，从当前进度继续计时。
     func resume(player: AVPlayer, mediaItem: MediaItem, index: Int) {
         guard HighlightExcerptPreferences.isEnabled else {
             deactivate()
@@ -65,13 +67,14 @@ final class HighlightExcerptController {
         analysisTask?.cancel()
         analysisTask = nil
         player = nil
+        mediaItem = nil
         mediaItemID = nil
         window = nil
+        scoredWindow = nil
         isTrackingDeadline = false
         hasFinished = false
     }
 
-    /// 用户拖动高能标记 seek 后，从当前位置重新计 10 秒。
     func handleManualSeek(to seconds: TimeInterval) {
         guard HighlightExcerptPreferences.isEnabled,
               isTrackingDeadline,
@@ -83,10 +86,18 @@ final class HighlightExcerptController {
             : HighlightExcerptPreferences.excerptDuration
         let clampedStart = max(0, min(seconds, duration))
         let end = min(duration, clampedStart + HighlightExcerptPreferences.excerptDuration)
-        window = HighlightExcerptWindow(start: clampedStart, end: end)
+        let manual = HighlightExcerptWindow(start: clampedStart, end: end)
+        window = manual
+        scoredWindow = ScoredHighlightWindow(
+            windowID: ScoredHighlightWindow.windowID(start: clampedStart, end: end),
+            start: clampedStart,
+            end: end,
+            score: 0
+        )
+        if let mediaItemID {
+            HighlightExcerptSessionCache.store(scoredWindow!, for: mediaItemID)
+        }
     }
-
-    // MARK: - Private
 
     private func loadProfileAndApplyWindow(for mediaItem: MediaItem, player: AVPlayer) {
         analysisTask = Task { [weak self] in
@@ -95,12 +106,20 @@ final class HighlightExcerptController {
             let asset = player.currentItem?.asset
             if let profile = await HighlightExcerptAnalysisPrewarm.shared.profile(for: mediaItem, asset: asset) {
                 guard !Task.isCancelled else { return }
-                let selected = profile.bestHighlightWindow(strategy: HighlightExcerptPreferences.selectionStrategy)
+                let fallback = profile.bestHighlightWindow()
+                let picked = HighlightExcerptPicker.selectScoredWindow(for: mediaItem, profile: profile)
+                    ?? ScoredHighlightWindow(
+                        windowID: ScoredHighlightWindow.windowID(start: fallback.start, end: fallback.end),
+                        start: fallback.start,
+                        end: fallback.end,
+                        score: 1
+                    )
                 await MainActor.run { [weak self] in
                     guard let self,
                           self.mediaItemID == mediaItem.id,
                           self.player === player else { return }
-                    self.applyWindow(selected, player: player, resumePlaybackIfPaused: true)
+                    HighlightExcerptSessionCache.store(picked, for: mediaItem.id)
+                    self.applyWindow(picked.highlightWindow, scored: picked, player: player, resumePlaybackIfPaused: true)
                 }
                 return
             }
@@ -116,10 +135,12 @@ final class HighlightExcerptController {
 
     private func applyWindow(
         _ selected: HighlightExcerptWindow,
+        scored: ScoredHighlightWindow?,
         player: AVPlayer,
         resumePlaybackIfPaused: Bool
     ) {
         window = selected
+        scoredWindow = scored
         isTrackingDeadline = true
 
         if !HighlightExcerptPlaybackAlignment.isAligned(player: player, start: selected.start),
@@ -135,11 +156,16 @@ final class HighlightExcerptController {
         let end = itemDuration.isFinite && itemDuration > 0
             ? min(HighlightExcerptPreferences.excerptDuration, itemDuration)
             : HighlightExcerptPreferences.excerptDuration
-        applyWindow(
-            HighlightExcerptWindow(start: 0, end: end),
-            player: player,
-            resumePlaybackIfPaused: true
+        let scored = ScoredHighlightWindow(
+            windowID: ScoredHighlightWindow.windowID(start: 0, end: end),
+            start: 0,
+            end: end,
+            score: 0
         )
+        if let mediaItemID {
+            HighlightExcerptSessionCache.store(scored, for: mediaItemID)
+        }
+        applyWindow(HighlightExcerptWindow(start: 0, end: end), scored: scored, player: player, resumePlaybackIfPaused: true)
     }
 
     private func seek(player: AVPlayer, to seconds: TimeInterval, resumePlaybackIfPaused: Bool) {
@@ -175,6 +201,13 @@ final class HighlightExcerptController {
 
         if seconds >= window.end - 0.08 {
             hasFinished = true
+            if let mediaItem, let scoredWindow {
+                HighlightExcerptSegmentStore.shared.markPlayed(
+                    mediaItemID: mediaItem.id,
+                    windowID: scoredWindow.windowID,
+                    item: mediaItem
+                )
+            }
             onExcerptFinished?(focusedIndex)
         }
     }

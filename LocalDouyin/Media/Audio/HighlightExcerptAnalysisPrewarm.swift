@@ -33,18 +33,37 @@ final class HighlightExcerptAnalysisPrewarm {
         }
     }
 
-    func startTime(for mediaItemID: String) -> TimeInterval? {
+    func startTime(for mediaItemID: String, item: MediaItem? = nil) -> TimeInterval? {
         guard HighlightExcerptPreferences.isEnabled,
-              let profile = AudioAnalysisCache.shared.load(mediaItemID: mediaItemID),
+              let profile = AudioAnalysisCache.shared.load(mediaItemID: mediaItemID, item: item),
               profile.duration > 0 else { return nil }
-        return profile.bestHighlightWindow(strategy: HighlightExcerptPreferences.selectionStrategy).start
+        if let session = HighlightExcerptSessionCache.window(for: mediaItemID) {
+            return session.start
+        }
+        return HighlightExcerptPicker.selectWindow(for: item ?? MediaItem(
+            id: mediaItemID,
+            source: .photoLibrary,
+            fileURL: nil,
+            duration: profile.duration,
+            creationDate: nil,
+            displayName: nil
+        ), profile: profile).start
     }
 
-    func window(for mediaItemID: String) -> HighlightExcerptWindow? {
+    func window(for mediaItemID: String, item: MediaItem? = nil) -> HighlightExcerptWindow? {
         guard HighlightExcerptPreferences.isEnabled,
-              let profile = AudioAnalysisCache.shared.load(mediaItemID: mediaItemID),
+              let profile = AudioAnalysisCache.shared.load(mediaItemID: mediaItemID, item: item),
               profile.duration > 0 else { return nil }
-        return profile.bestHighlightWindow(strategy: HighlightExcerptPreferences.selectionStrategy)
+        if let session = HighlightExcerptSessionCache.window(for: mediaItemID) {
+            return session
+        }
+        if let item {
+            return HighlightExcerptPicker.selectWindow(for: item, profile: profile)
+        }
+        return profile.bestHighlightWindow(
+            duration: HighlightExcerptPreferences.excerptDuration,
+            strategy: HighlightExcerptPreferences.selectionStrategy
+        )
     }
 
     /// 等待预分析完成；`maxWait` 为 nil 时只读缓存。
@@ -53,7 +72,7 @@ final class HighlightExcerptAnalysisPrewarm {
         asset: AVAsset? = nil,
         maxWait: Duration? = .seconds(12)
     ) async -> AudioAnalysisProfile? {
-        if let cached = AudioAnalysisCache.shared.load(mediaItemID: item.id), cached.duration > 0 {
+        if let cached = AudioAnalysisCache.shared.load(mediaItemID: item.id, item: item), cached.duration > 0 {
             return cached
         }
 
@@ -71,13 +90,13 @@ final class HighlightExcerptAnalysisPrewarm {
             }
             let first = await group.next() ?? nil
             group.cancelAll()
-            return first ?? AudioAnalysisCache.shared.load(mediaItemID: item.id)
+            return first ?? AudioAnalysisCache.shared.load(mediaItemID: item.id, item: item)
         }
     }
 
     func enqueueAnalysis(for item: MediaItem, highPriority: Bool) {
         guard HighlightExcerptPreferences.isEnabled else { return }
-        if let cached = AudioAnalysisCache.shared.load(mediaItemID: item.id), cached.duration > 0 {
+        if let cached = AudioAnalysisCache.shared.load(mediaItemID: item.id, item: item), cached.duration > 0 {
             return
         }
         _ = analysisTask(for: item, asset: nil, highPriority: highPriority)
@@ -93,7 +112,7 @@ final class HighlightExcerptAnalysisPrewarm {
         }
 
         let task = Task(priority: highPriority ? .userInitiated : .utility) { [weak self] () -> AudioAnalysisProfile? in
-            if let cached = AudioAnalysisCache.shared.load(mediaItemID: item.id), cached.duration > 0 {
+            if let cached = AudioAnalysisCache.shared.load(mediaItemID: item.id, item: item), cached.duration > 0 {
                 return cached
             }
 
@@ -107,7 +126,7 @@ final class HighlightExcerptAnalysisPrewarm {
 
                 let profile = try await AudioAnalysisService.analyze(asset: resolvedAsset, mediaItemID: item.id)
                 guard !Task.isCancelled else { return nil }
-                AudioAnalysisCache.shared.store(profile)
+                AudioAnalysisCache.shared.store(profile, item: item)
                 return profile
             } catch {
                 return nil
@@ -167,7 +186,17 @@ enum HighlightExcerptPlaybackAlignment {
     ) async {
         guard HighlightExcerptPreferences.isEnabled else { return }
 
-        if let window = HighlightExcerptAnalysisPrewarm.shared.window(for: item.id) {
+        if let window = HighlightExcerptSessionCache.window(for: item.id) {
+            if isWithinWindow(player: player, window: window) {
+                return
+            }
+            if !isAligned(player: player, start: window.start) {
+                await seek(player: player, to: window.start)
+            }
+            return
+        }
+
+        if let window = HighlightExcerptAnalysisPrewarm.shared.window(for: item.id, item: item) {
             if isWithinWindow(player: player, window: window) {
                 return
             }
@@ -185,7 +214,7 @@ enum HighlightExcerptPlaybackAlignment {
             asset: asset,
             maxWait: policy.maxWait
         ) {
-            let window = profile.bestHighlightWindow(strategy: HighlightExcerptPreferences.selectionStrategy)
+            let window = HighlightExcerptPicker.selectWindow(for: item, profile: profile)
             if isWithinWindow(player: player, window: window) {
                 return
             }

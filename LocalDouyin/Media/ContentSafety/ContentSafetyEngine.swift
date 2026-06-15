@@ -8,36 +8,8 @@ typealias ContentSafetyDetectionHandler = @Sendable (ContentSafetyFrameResult, V
 // MARK: - Frame Extraction
 
 private enum ContentSafetyFrameExtractor {
-    private static let maxEdge: CGFloat = 640
-
-    private final class GeneratorCache {
-        static let shared = GeneratorCache()
-        private static let maxEdge: CGFloat = 640
-        private var generators: [ObjectIdentifier: AVAssetImageGenerator] = [:]
-        private let lock = NSLock()
-
-        func generator(for asset: AVAsset) -> AVAssetImageGenerator {
-            lock.lock()
-            defer { lock.unlock() }
-            let key = ObjectIdentifier(asset)
-            if let existing = generators[key] {
-                return existing
-            }
-            let generator = AVAssetImageGenerator(asset: asset)
-            generator.appliesPreferredTrackTransform = true
-            generator.requestedTimeToleranceBefore = CMTime(seconds: 0.12, preferredTimescale: 600)
-            generator.requestedTimeToleranceAfter = CMTime(seconds: 0.12, preferredTimescale: 600)
-            generator.maximumSize = CGSize(width: Self.maxEdge, height: Self.maxEdge)
-            generators[key] = generator
-            return generator
-        }
-    }
-
-    static func extractFrame(from asset: AVAsset, at time: TimeInterval) async throws -> CGImage {
-        let generator = GeneratorCache.shared.generator(for: asset)
-        let cmTime = CMTime(seconds: time, preferredTimescale: 600)
-        let (cgImage, _) = try await generator.image(at: cmTime)
-        return cgImage
+    static func extractFrame(from asset: AVAsset, at time: TimeInterval, mediaItemID: String) async throws -> CGImage {
+        try await VisionFrameBus.shared.frame(for: mediaItemID, asset: asset, at: time)
     }
 }
 
@@ -51,6 +23,8 @@ final class ContentSafetySamplingCoordinator {
     private var lastSampleBucket: String?
     private var inFlightSample = false
     private var onDetection: ContentSafetyDetectionHandler?
+    private var timeline: ContentSafetyTimeline?
+    private var timelineDirty = false
 
     func attach(
         player: AVPlayer,
@@ -66,6 +40,8 @@ final class ContentSafetySamplingCoordinator {
             self.metadata = metadata
             self.onDetection = onDetection
             self.lastSampleBucket = nil
+            self.timeline = ContentSafetyAnalysisCache.shared.load(mediaItemID: mediaItem.id, item: mediaItem)
+            self.timelineDirty = false
             self.scheduleTimer()
             self.sampleCurrentFrame(force: true)
         }
@@ -95,10 +71,13 @@ final class ContentSafetySamplingCoordinator {
     }
 
     private func detachOnMain() {
+        flushTimelineIfNeeded()
         timer?.invalidate()
         timer = nil
         player = nil
         mediaItem = nil
+        timeline = nil
+        timelineDirty = false
         lastSampleBucket = nil
         inFlightSample = false
         onDetection = nil
@@ -122,6 +101,13 @@ final class ContentSafetySamplingCoordinator {
         lastSampleBucket = sampleKey
 
         let capturedMetadata = metadata
+
+        if let cachedBucket = timeline?.bucket(containing: seconds) {
+            let result = Self.frameResult(from: cachedBucket, timestamp: seconds)
+            handler(result, capturedMetadata)
+            return
+        }
+
         inFlightSample = true
 
         Task {
@@ -134,12 +120,16 @@ final class ContentSafetySamplingCoordinator {
             do {
                 let cgImage = try await ContentSafetyFrameExtractor.extractFrame(
                     from: item.asset,
-                    at: seconds
+                    at: seconds,
+                    mediaItemID: mediaItem.id
                 )
                 let result = await ContentSafetyDetectionRunner.analyze(
                     cgImage: cgImage,
                     timestamp: seconds
                 )
+                await MainActor.run { [weak self] in
+                    self?.recordDetection(result, mediaItem: mediaItem)
+                }
                 DispatchQueue.main.async {
                     handler(result, capturedMetadata)
                 }
@@ -151,11 +141,64 @@ final class ContentSafetySamplingCoordinator {
                     modelReady: NudeNetDetector.shared.isModelReady,
                     statusMessage: NudeNetDetector.shared.statusMessage
                 )
+                await MainActor.run { [weak self] in
+                    self?.recordDetection(result, mediaItem: mediaItem)
+                }
                 DispatchQueue.main.async {
                     handler(result, capturedMetadata)
                 }
             }
         }
+    }
+
+    private func recordDetection(_ result: ContentSafetyFrameResult, mediaItem: MediaItem) {
+        let interval = ContentSafetyPreferences.samplingInterval
+        guard interval > 0 else { return }
+
+        let bucketIndex = Int(floor(result.timestamp / interval))
+        let bucketTime = TimeInterval(bucketIndex) * interval
+        let bucket = ContentSafetyBucket(
+            time: bucketTime,
+            imageWidth: Int(result.imageSize.width),
+            imageHeight: Int(result.imageSize.height),
+            detections: result.detections.map(CachedNsfwDetection.init)
+        )
+
+        if timeline == nil {
+            let duration = CMTimeGetSeconds(player?.currentItem?.duration ?? .zero)
+            timeline = ContentSafetyTimeline(
+                mediaItemID: mediaItem.id,
+                duration: duration.isFinite && duration > 0 ? duration : 0,
+                bucketInterval: interval,
+                cacheSchemaVersion: ContentSafetyTimeline.cacheSchemaVersion,
+                modelVersion: ContentSafetyModelVersion.current,
+                preferencesHash: ContentSafetyPreferences.analysisCacheHash,
+                buckets: []
+            )
+        }
+
+        if var current = timeline {
+            current.upsertBucket(bucket)
+            timeline = current
+        }
+        timelineDirty = true
+        flushTimelineIfNeeded()
+    }
+
+    private func flushTimelineIfNeeded() {
+        guard timelineDirty, let timeline, let mediaItem else { return }
+        ContentSafetyAnalysisCache.shared.store(timeline, item: mediaItem)
+        timelineDirty = false
+    }
+
+    private static func frameResult(from bucket: ContentSafetyBucket, timestamp: TimeInterval) -> ContentSafetyFrameResult {
+        ContentSafetyFrameResult(
+            timestamp: timestamp,
+            imageSize: CGSize(width: bucket.imageWidth, height: bucket.imageHeight),
+            detections: bucket.detections.map(\.nsfwDetection),
+            modelReady: NudeNetDetector.shared.isModelReady,
+            statusMessage: NudeNetDetector.shared.statusMessage
+        )
     }
 }
 

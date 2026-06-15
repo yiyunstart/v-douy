@@ -3,7 +3,7 @@ import Photos
 import UIKit
 
 /// 视频在竖屏 Feed 中的显示策略。横纵比 >= 1.0 视为非竖屏，宽度撑满并留黑边。
-struct VideoDisplayMetadata: Equatable {
+struct VideoDisplayMetadata: Equatable, Codable {
     let displayWidth: CGFloat
     let displayHeight: CGFloat
 

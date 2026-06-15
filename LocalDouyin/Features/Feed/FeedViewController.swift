@@ -733,7 +733,9 @@ final class FeedViewController: UIViewController {
 
     private func applyItemsToUI(resetToStart: Bool) {
         let wasEmpty = viewModel.isEmpty || collectionView.numberOfItems(inSection: 0) == 0
-        let anchorID = focusedItemID ?? currentFocusedItemID()
+        let anchorID = focusedItemID
+            ?? PlaybackCacheStore.shared.restoreSessionAnchorID()
+            ?? currentFocusedItemID()
         let previousIndex = focusController.focusedIndex
 
         updateEmptyState()
@@ -812,6 +814,7 @@ final class FeedViewController: UIViewController {
             return
         }
         focusedItemID = viewModel.items[index].id
+        PlaybackCacheStore.shared.scheduleSessionSave(focusItemID: focusedItemID)
     }
 
     private func scrollToPage(_ index: Int, animated: Bool) {

@@ -124,7 +124,7 @@ final class PlayerPool {
                 player: player,
                 playerItem: playerItem,
                 generation: slots[slotIndex].loadGeneration,
-                alignmentPolicy: previousIndex != index ? .cacheOnly : .waitForAnalysis,
+                alignmentPolicy: highlightAlignmentPolicy(for: items[index], switching: previousIndex != index),
                 completion: completion
             )
             return
@@ -290,7 +290,7 @@ final class PlayerPool {
             await HighlightExcerptPlaybackAlignment.alignPlayerIfNeeded(
                 for: item,
                 player: player,
-                policy: .waitForAnalysis
+                policy: alignmentPolicy
             )
             guard self.slots.indices.contains(slotIndex),
                   self.slots[slotIndex].loadGeneration == generation else { return }
@@ -417,6 +417,7 @@ final class PlayerPool {
 
         Task {
             await VideoMetadataProbe.storeProbedMetadata(for: item, playerItem: playerItem)
+            MediaProxyCache.shared.scheduleExportIfNeeded(for: item, asset: playerItem.asset)
         }
 
         guard let index = items.firstIndex(where: { $0.id == item.id }) else {
@@ -652,6 +653,16 @@ final class PlayerPool {
             }
         }
         return indices
+    }
+    private func highlightAlignmentPolicy(for item: MediaItem, switching: Bool) -> HighlightExcerptAlignmentPolicy {
+        guard HighlightExcerptPreferences.isEnabled else { return .waitForAnalysis }
+        if let hint = PlaybackCacheStore.shared.hint(for: item.id), hint.highlightStart != nil {
+            return .cacheOnly
+        }
+        if AudioAnalysisCache.shared.load(mediaItemID: item.id, item: item) != nil {
+            return switching ? .briefWait : .cacheOnly
+        }
+        return switching ? .briefWait : .waitForAnalysis
     }
 }
 

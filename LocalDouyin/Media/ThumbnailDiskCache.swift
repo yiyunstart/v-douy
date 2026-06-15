@@ -54,6 +54,44 @@ final class ThumbnailDiskCache {
         }
     }
 
+    func hasAnyThumbnail(for mediaItemID: String) -> Bool {
+        queue.sync {
+            guard let files = try? FileManager.default.contentsOfDirectory(
+                at: directory,
+                includingPropertiesForKeys: nil,
+                options: [.skipsHiddenFiles]
+            ) else { return false }
+            let prefix = Data(mediaItemID.utf8).base64EncodedString()
+                .replacingOccurrences(of: "/", with: "_")
+                .replacingOccurrences(of: "+", with: "-")
+            return files.contains { $0.lastPathComponent.hasPrefix(prefix) }
+        }
+    }
+
+    func prune(validMediaItemIDs: Set<String>) {
+        queue.async { [weak self] in
+            guard let self,
+                  let files = try? FileManager.default.contentsOfDirectory(
+                    at: self.directory,
+                    includingPropertiesForKeys: nil,
+                    options: [.skipsHiddenFiles]
+                  ) else { return }
+
+            for url in files {
+                let name = url.deletingPathExtension().lastPathComponent
+                let isKnown = validMediaItemIDs.contains { mediaItemID in
+                    let hashed = Data(mediaItemID.utf8).base64EncodedString()
+                        .replacingOccurrences(of: "/", with: "_")
+                        .replacingOccurrences(of: "+", with: "-")
+                    return name.hasPrefix(hashed)
+                }
+                if !isKnown {
+                    try? FileManager.default.removeItem(at: url)
+                }
+            }
+        }
+    }
+
     private func fileURL(for key: String) -> URL {
         let hashed = Data(key.utf8).base64EncodedString()
             .replacingOccurrences(of: "/", with: "_")

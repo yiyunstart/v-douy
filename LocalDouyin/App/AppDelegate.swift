@@ -9,6 +9,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     ) -> Bool {
         configureAudioSession()
         PersonLibraryEngine.shared.registerBackgroundTasks()
+        MediaAnalysisBackgroundTask.register()
         return true
     }
 

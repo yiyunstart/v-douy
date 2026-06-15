@@ -36,6 +36,12 @@ nav:
   - 功能说明: features.md
   - 架构设计: architecture.md
   - 专业播放架构: professional-playback.md
+  - 播放持久化缓存: playback-cache.md
+  - 分析结果持久化缓存: analysis-cache.md
+  - 媒体分析存储与扩展路线: media-analysis-store.md
+  - 高能节选 · 多段随机: highlight-excerpt.md
+  - 人员库 · 人脸识别: person-library.md
+  - 人员库 v2 设计（业界标准）: person-library-v2.md
   - 模块参考: modules.md
   - 开发指南: development.md
 

@@ -157,6 +157,8 @@ Slot:    P0     P1    P2
 
 v0.2 使用 `FullscreenPlayerHostView` 全屏挂载 `AVPlayerLayer`，Cell 仅展示封面，滑动与渲染解耦。
 
+持久化预热与 Hint 设计见 [播放持久化缓存](playback-cache.md)。分析 manifest 见 [媒体分析存储](media-analysis-store.md)。
+
 ---
 
 ## 人员库（Person Library · v0.4）
@@ -177,9 +179,13 @@ flowchart TB
     Avatar --> Filter[PersonFeedFilter]
 ```
 
-- **检测 / embedding**：Vision + FeaturePrint，全部在 `utility` / `background` 队列
+- **检测**：Apple Vision `VNDetectFaceRectanglesRequest`
+- **Embedding**：ArcFace Core ML（默认）或 InspireFace SDK，512 维人脸 Re-ID；**非** Vision FeaturePrint
+- **聚类**：`PersonMergeService` 余弦距离 + 质心 / prototype gallery
 - **播放采样优先于后台队列**（`PersonLibraryIndexingQueue` 优先级）
-- **已实现**：Person 合并 / 拆分、待确认 inbox、Feed 按人筛选（`PersonFeedFilter`）、点头像 seek、`BGProcessingTask` 充电补扫
+- **已实现**：Person 合并 / 拆分、Feed 按人筛选（`PersonFeedFilter`）、点头像 seek、`BGProcessingTask` 充电补扫
+
+详见 [人员库 v1 现状](person-library.md) 与 **[人员库 v2 设计（业界标准）](person-library-v2.md)**（待实现）。
 
 ---
 

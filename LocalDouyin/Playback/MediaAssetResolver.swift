@@ -7,6 +7,10 @@ final class MediaAssetResolver {
     private let accessManager = BookmarkAccessManager.shared
 
     func resolvePlayerItem(for item: MediaItem) async throws -> AVPlayerItem {
+        if let proxyItem = MediaProxyCache.shared.proxyPlayerItem(for: item) {
+            return proxyItem
+        }
+
         switch item.source {
         case .fileSystem:
             guard let fileURL = item.fileURL else {

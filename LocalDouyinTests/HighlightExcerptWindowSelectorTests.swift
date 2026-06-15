@@ -52,6 +52,46 @@ final class HighlightExcerptWindowSelectorTests: XCTestCase {
         XCTAssertEqual(window.end, 0, accuracy: 0.01)
     }
 
+    func testCandidateWindowsRespectMinGap() {
+        var buckets = Array(repeating: Float(0.1), count: 300)
+        for index in 100..<110 { buckets[index] = 1.0 }
+        for index in 200..<210 { buckets[index] = 0.95 }
+        for index in 250..<260 { buckets[index] = 0.9 }
+
+        let profile = makeProfile(duration: 30, energyBuckets: buckets)
+        let candidates = profile.candidateHighlightWindows(
+            duration: 10,
+            strategy: .loudest,
+            maxCount: 3,
+            minGap: 8,
+            minScoreRatio: 0.55
+        )
+
+        XCTAssertGreaterThanOrEqual(candidates.count, 2)
+        for i in 0..<candidates.count {
+            for j in (i + 1)..<candidates.count {
+                XCTAssertGreaterThanOrEqual(abs(candidates[i].start - candidates[j].start), 8, accuracy: 0.01)
+            }
+        }
+    }
+
+    func testCandidateWindowsFallbackWhenVideoTooShort() {
+        let buckets = Array(repeating: Float(0.5), count: 40)
+        let profile = makeProfile(duration: 4, energyBuckets: buckets)
+
+        let candidates = profile.candidateHighlightWindows(
+            duration: 10,
+            strategy: .loudest,
+            maxCount: 5,
+            minGap: 8,
+            minScoreRatio: 0.55
+        )
+
+        XCTAssertEqual(candidates.count, 1)
+        XCTAssertEqual(candidates[0].start, 0, accuracy: 0.01)
+        XCTAssertEqual(candidates[0].end, 4, accuracy: 0.01)
+    }
+
     private func makeProfile(
         duration: TimeInterval,
         energyBuckets: [Float],

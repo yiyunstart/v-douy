@@ -29,7 +29,7 @@ final class PrewarmPipeline {
         }
     }
 
-    func schedule(items: [MediaItem], focusIndex: Int, radius: Int = 2) {
+    func schedule(items: [MediaItem], focusIndex: Int, radius: Int = 3) {
         guard !items.isEmpty else { return }
 
         for offset in -radius...radius {
@@ -77,6 +77,12 @@ final class PrewarmPipeline {
     }
 
     private func prefetchMetadata(for item: MediaItem) {
+        if let hint = PlaybackCacheStore.shared.hint(for: item.id) {
+            _ = VideoAspectCache.shared.store(id: item.id, metadata: hint.displayMetadata, probed: true)
+            inFlightMetadata.remove(item.id)
+            return
+        }
+
         guard VideoAspectCache.shared.needsProbe(for: item.id),
               !inFlightMetadata.contains(item.id) else { return }
         inFlightMetadata.insert(item.id)
