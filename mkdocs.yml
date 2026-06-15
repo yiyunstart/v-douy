@@ -25,6 +25,7 @@ theme:
     - navigation.tabs
     - navigation.sections
     - navigation.expand
+    - navigation.top
     - toc.follow
     - search.suggest
     - content.code.copy
@@ -36,9 +37,6 @@ nav:
   - 架构设计: architecture.md
   - 专业播放架构: professional-playback.md
   - 模块参考: modules.md
-  - 人员库 · 产品方案: person-library.md
-  - 人员库 · 研发计划: person-library-dev-plan.md
-  - 视觉索引扩展 · 宠物与主体: visual-library-extension.md
   - 开发指南: development.md
 
 markdown_extensions:

@@ -32,42 +32,14 @@ Console 过滤 `subsystem: com.qitengfei.LocalDouyin`：
 
 ---
 
-## 已知限制（v0.2.2）
+## 已知限制（v0.5.0）
 
 | 限制 | 说明 |
 |------|------|
-| 无进度条 | 未展示 seek |
+| 无进度条 | 未展示 seek UI（可通过部分 overlay 跳转） |
 | iCloud 无进度 UI | 下载中仅封面占位 |
-| 滑动中 Host 固定 | 视频不随 Cell 位移（设计如此，与抖音单 Layer 一致） |
+| 滑动中 Host 固定 | 视频不随 Cell 位移（单 Layer 设计） |
 | 方形视频 | 宽高比 ≥ 1.0 按横屏 letterbox 处理 |
-
----
-
-## 路线图 {#roadmap}
-
-### 短期
-
-- [x] `PrewarmPipeline` → `PlayerPool` 消费链路
-- [x] `FullscreenPlayerHostView` 单 Layer 架构
-- [x] `SettingsView` 排序 / 静音 / 播完行为接入
-- [x] 内容来源独立开关（`SourceEnablementStore`）
-- [x] 横竖屏显示策略 + `VideoAspectCache`
-- [x] `FeedPlaybackCoordinator` 抽离播放逻辑
-- [ ] 播放进度条
-- [ ] iCloud 下载进度提示
-
-### 中期
-
-- [ ] `isReadyForDisplay` 精确首帧
-- [x] 磁盘 LRU 封面缓存
-- [ ] 120fps ProMotion 调优
-- [x] 相册 / 文件夹来源开关（按来源粒度）
-
-### 长期
-
-- [x] 播放历史、收藏
-- [ ] [人员库 MVP](person-library-dev-plan.md)（目标 **0.3.0**，见 [PRD](person-library.md)）
-- [ ] 网络 Feed 扩展
 
 ---
 

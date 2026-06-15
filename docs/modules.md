@@ -90,12 +90,26 @@ Security-Scoped 引用计数。
 
 | 文件 | 说明 |
 |------|------|
-| `FeedViewController.swift` | CollectionView + Scheduler + Host |
+| `FeedViewController.swift` | CollectionView + Coordinator + Host |
+| `FeedPlaybackCoordinator.swift` | 播放焦点、封面、Scheduler 委托 |
 | `FeedCell.swift` | 封面 ImageView + crossfade |
 | `FeedLayout.swift` | 垂直分页吸附 |
 | `FeedViewModel.swift` | 订阅 Catalog，`@MainActor` |
+| `FeedFocusResolver.swift` | 列表刷新后保留焦点 id |
 
-**Feed 约束**：不直接调用 `PlayerPool`，仅通过 `FocusIndexController` → `PlaybackScheduler`。
+**Feed 约束**：不直接调用 `PlayerPool`，经 `FeedPlaybackCoordinator` → `PlaybackScheduler`。
+
+---
+
+## Media · 扩展能力
+
+| 目录 / 文件 | 说明 |
+|-------------|------|
+| `Media/Audio/` | 音轨分析、`HighlightExcerptAnalysisPrewarm` |
+| `Media/ContentSafety/` | NudeNet 检测 overlay |
+| `Media/VisionLab/` | 人体关键点 / 动作 overlay |
+| `Media/PersonLibrary/` | 人脸索引、Feed 采样、弹幕 |
+| `Playback/HighlightExcerptController.swift` | 高能节选窗口与计时 |
 
 ---
 

@@ -179,7 +179,7 @@ flowchart TB
 
 - **检测 / embedding**：Vision + FeaturePrint，全部在 `utility` / `background` 队列
 - **播放采样优先于后台队列**（`PersonLibraryIndexingQueue` 优先级）
-- **P1**：合并 / 拆分 Person、待确认 inbox、Feed 按人筛选、点头像 seek、`BGProcessingTask` 加速补扫
+- **已实现**：Person 合并 / 拆分、待确认 inbox、Feed 按人筛选（`PersonFeedFilter`）、点头像 seek、`BGProcessingTask` 充电补扫
 
 ---
 

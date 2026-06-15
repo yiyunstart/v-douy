@@ -101,6 +101,35 @@ SwiftUI `Form` 页面：
 
 **播放引擎**：`PlaybackEngine` 单例，播放/收藏 Tab 共享同一套 `PlayerPool`（最多 3 个 AVPlayer）。切换 Tab 时 suspend/resume，避免双份解码资源。
 
+### 高能节选（⚡）
+
+入口：**设置 → 播放 → 高能节选**（`HighlightExcerptSettingsSection`）。
+
+| 能力 | 说明 |
+|------|------|
+| 音轨分析 | `AudioAnalysisEngine` 预分析响度/节拍，结果缓存于 `AudioAnalysisCache` |
+| 10 秒节选 | 自动 seek 到高能窗口起点，播满约 10 秒后切下一条 |
+| 预分析 | `HighlightExcerptAnalysisPrewarm` 对焦点 ±2 条排队分析 |
+| Feed 按钮 | 播放页 ⚡ 按钮可快速开关 |
+
+### Vision Lab
+
+入口：**设置 → Vision Lab**（`VisionLabSettingsSection`）。
+
+人体关键点、关节轨迹、规则动作识别等 overlay，绑定当前播放 `AVPlayer` 抽帧分析。
+
+### 内容安全
+
+入口：**设置 → 内容安全**（`ContentSafetySettingsSection`）。
+
+基于 **NudeNet**（ONNX Runtime + CoreML）的本地检测 overlay；可配置采样间隔、置信度与类别开关。
+
+### 音轨分析可视化
+
+入口：**设置 → 音轨分析**（`AudioAnalysisSettingsSection`）。
+
+响度曲线、节拍脉冲 overlay；可与 Vision Lab 节拍联动、人物弹幕能量同步。
+
 ### 人员库（v0.4 · P1）
 
 入口：**设置 → 人员库**（总开关默认关，首次开启需同意隐私说明）。
@@ -118,22 +147,6 @@ SwiftUI `Form` 页面：
 
 ---
 
-## 规划中功能
-
-| 功能 | 文档 |
-|------|------|
-| 人员库 Phase 2.5（人体 / 背影兜底） | [人员库 PRD §9.1.2](person-library.md#912-人体背影兜底phase-2--p2) |
-| 人员库 Phase 3（PlayHistory 联动、本地通知等） | [产品方案 v0.7](person-library.md) |
-| 宠物库 · 画面主体（实验） | [视觉索引扩展 v0.2](visual-library-extension.md) |
-
----
-
-## 已实现 · 人员库
-
-详见 [功能说明 — 人员库](features.md#人员库v04--p1) 与 [人员库 PRD v0.7](person-library.md)。扩展规划见 [视觉索引扩展](visual-library-extension.md)。
-
----
-
 ## 不支持的功能（by design）
 
 以下能力** intentionally 不在范围内**：
@@ -142,5 +155,3 @@ SwiftUI `Form` 页面：
 - 上传、分享、评论、点赞
 - 推荐算法
 - 用户账号体系
-
-如需扩展，见 [开发指南 — 路线图](development.md#roadmap)。

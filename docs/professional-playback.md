@@ -213,21 +213,8 @@ LocalDouyin/
 │   └── BookmarkAccessManager.swift
 ├── Render/
 │   └── FullscreenPlayerHostView.swift
-└── Features/Feed/
-    ├── FeedViewController.swift     # 薄 UI：Host + Scheduler 回调
-    ├── FeedCell.swift               # 封面 + 标题
-    └── FeedLayout.swift             # 分页吸附
+    └── Features/Feed/
+        ├── FeedViewController.swift     # 薄 UI：Host + Scheduler 回调
+        ├── FeedCell.swift               # 封面 + 标题
+        └── FeedLayout.swift             # 分页吸附
 ```
-
----
-
-## 后续演进
-
-- [x] `PrewarmPipeline.consumePreparedItem` 注入 Pool
-- [x] `FullscreenPlayerHostView` 单 Layer 渲染
-- [ ] iCloud 下载进度 UI
-- [ ] `AVPlayerLayer.isReadyForDisplay` 精确首帧
-- [ ] 120fps ProMotion 滑动调优
-- [ ] 磁盘 LRU 封面缓存
-
-详见 [开发指南 — 路线图](development.md#roadmap)。

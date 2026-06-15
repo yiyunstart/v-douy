@@ -10,16 +10,19 @@
 | 语言 | Swift 5 |
 | UI 方案 | UIKit（Feed 核心）+ SwiftUI（设置页） |
 | 播放引擎 | AVFoundation（`AVPlayer` / `AVPlayerLayer`） |
-| 播放架构 | **PlaybackScheduler** 三阶段预加载 + 封面 crossfade |
+| 播放架构 | **PlaybackEngine** 单例 + **PlaybackScheduler** 三阶段预加载 |
 | 数据源 | Photos Framework、FileManager + Security-Scoped Bookmark |
-| 版本 | **0.2.1**（FullscreenPlayerHostView + Prewarm 消费链路） |
+| 版本 | **0.5.0** |
 
 ## 核心能力
 
 - **竖滑切换**：全屏分页 `UICollectionView`，焦点由 `FocusIndexController` 统一管理
-- **丝滑起播**：`ThumbnailPipeline` 封面占位 + `FullscreenPlayerHostView` crossfade
+- **丝滑起播**：`ThumbnailPipeline` 封面占位 + `FullscreenPlayerHostView` 全屏渲染
 - **双数据源**：相册视频 + 本地文件夹（mp4 / mov / m4v 等）
-- **播放器池**：3 槽位 `AVPlayer`，`PrewarmPipeline` 三阶段预加载
+- **播放器池**：3 槽位 `AVPlayer`，`PrewarmPipeline` 三阶段预加载（metadata → prepare → play）
+- **高能节选**：音轨分析 + 10 秒高能片段（⚡）
+- **人员库**：本地人脸索引、Feed 头像栈、人物弹幕
+- **Vision Lab / 内容安全 / 音轨可视化**：可选播放 overlay 与设置项
 - **性能观测**：`PlaybackMetrics` 记录 time_to_first_frame
 
 ## 技术栈选型
@@ -31,6 +34,7 @@ flowchart LR
         Settings[SwiftUI Settings]
     end
     subgraph Playback
+        Engine[PlaybackEngine]
         Scheduler[PlaybackScheduler]
         Pool[PlayerPool]
     end
@@ -38,13 +42,14 @@ flowchart LR
         Catalog[ContentCatalog]
         Photos[PhotoLibraryRepository]
     end
-    Feed --> Scheduler
+    Feed --> Engine
+    Engine --> Scheduler
     Scheduler --> Pool
     Feed --> Catalog
     Catalog --> Photos
 ```
 
-Feed 页采用 **UIKit** + **PlaybackScheduler** 中枢调度，是抖音类 App 的主流做法。详见 [专业播放架构](professional-playback.md)。
+Feed 页采用 **UIKit** + **PlaybackScheduler** 中枢调度。详见 [专业播放架构](professional-playback.md)。
 
 ## 目录结构
 
@@ -56,8 +61,8 @@ ios-douy/
 │   ├── Domain/
 │   ├── Data/
 │   ├── Scroll/              # FocusIndexController
-│   ├── Playback/            # Scheduler, Pool, Prewarm
-│   ├── Media/               # Thumbnail, BookmarkAccess
+│   ├── Playback/            # Engine, Scheduler, Pool, Prewarm
+│   ├── Media/               # Thumbnail, PersonLibrary, Audio, ContentSafety…
 │   ├── Render/              # FullscreenPlayerHostView
 │   ├── Features/
 │   └── Shared/
@@ -66,14 +71,21 @@ ios-douy/
 └── requirements-docs.txt
 ```
 
-## 下一步
+## 文档导航
 
-- [快速开始](getting-started.md)：环境要求、编译运行
-- [功能说明](features.md)：三个 Tab 的使用方式
-- [架构设计](architecture.md)：分层与数据流
-- [专业播放架构](professional-playback.md)：**高流畅度实现详解**
-- [模块参考](modules.md)：各类职责说明
-- [人员库 · 产品方案](person-library.md)（PRD v0.6）
-- [人员库 · 研发计划](person-library-dev-plan.md)（MVP 4～5 周）
-- [视觉索引扩展 · 宠物与主体（实验）](visual-library-extension.md)（PRD v0.2）
-- [开发指南](development.md)：待办与扩展建议
+| 类别 | 文档 |
+|------|------|
+| 上手 | [快速开始](getting-started.md) · [功能说明](features.md) |
+| 架构 | [架构设计](architecture.md) · [专业播放架构](professional-playback.md) · [模块参考](modules.md) |
+| 开发 | [开发指南](development.md) |
+
+## 本地预览文档
+
+```bash
+python3 -m venv .venv-docs
+source .venv-docs/bin/activate
+pip install -r requirements-docs.txt
+mkdocs serve
+```
+
+浏览器打开 <http://127.0.0.1:8000>。
