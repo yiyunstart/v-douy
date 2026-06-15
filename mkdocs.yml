@@ -2,8 +2,8 @@ site_name: LocalDouyin
 site_description: 本地版抖音 — iOS 竖滑视频播放 App 文档
 site_author: qitengfei
 
-repo_name: ios-douy
-repo_url: https://github.com/qitengfei/ios-douy
+repo_name: v-douy
+repo_url: https://github.com/yiyunstart/v-douy
 
 theme:
   name: material
@@ -67,6 +67,6 @@ plugins:
 extra:
   social:
     - icon: fontawesome/brands/github
-      link: https://github.com/qitengfei/ios-douy
+      link: https://github.com/yiyunstart/v-douy
 
 copyright: Copyright &copy; 2026 LocalDouyin
