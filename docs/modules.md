@@ -32,12 +32,23 @@
 
 ## Scroll
 
+### FeedScrollTuning.swift
+
+| 常量 / API | 说明 |
+|------------|------|
+| `pagingVelocityThreshold` | 慢滑 / 快滑分页分界（0.25） |
+| `focusDominantThreshold` | 过半切焦点（0.5） |
+| `playerPoolSize` / `prewarmRadius` / `thumbnailPrefetchRadius` | Pool 与预加载窗口 |
+| `snapTargetPage(...)` | `FeedLayout` 吸附目标页（可单测） |
+| `dominantIndex` / `settledIndex` | 焦点算法纯函数 |
+
 ### FocusIndexController.swift
 
 | API | 说明 |
 |-----|------|
-| `pageIndex(for:)` | 从 ScrollView offset 计算页码 |
-| `updateFocus(from:force:)` | index 变化时通知 delegate |
+| `dominantIndex(for:)` | 滑动中过半切焦点（迟滞） |
+| `settledIndex(for:)` | 停稳页（四舍五入） |
+| `commitFocus(to:)` / `commitFocus(from:)` | 焦点提交并通知 delegate |
 | `itemCountProvider` | 列表条数闭包 |
 
 ---
@@ -82,7 +93,7 @@ Security-Scoped 引用计数。
 
 ### FullscreenPlayerHostView.swift
 
-全屏 `AVPlayerLayer` 宿主，与 Cell 解耦。
+Cell 内 `AVPlayerLayer` 宿主。`attach(player:onReveal:)` 在 `isReadyForDisplay` 后淡出过渡封面；`setTransitionCover` 防切换黑屏。
 
 ---
 
@@ -90,12 +101,13 @@ Security-Scoped 引用计数。
 
 | 文件 | 说明 |
 |------|------|
-| `FeedViewController.swift` | CollectionView + Coordinator + Host |
-| `FeedPlaybackCoordinator.swift` | 播放焦点、封面、Scheduler 委托 |
-| `FeedCell.swift` | 封面 ImageView + crossfade |
-| `FeedLayout.swift` | 垂直分页吸附 |
+| `FeedViewController.swift` | CollectionView、mount/unmount Host、`DataSourcePrefetching` |
+| `FeedPlaybackCoordinator.swift` | 焦点、封面、Host 挂载、Scheduler 委托 |
+| `FeedCell.swift` | `playerSlotView` + 封面 crossfade |
+| `FeedLayout.swift` | 垂直速度感知分页（`FeedScrollTuning`） |
 | `FeedViewModel.swift` | 订阅 Catalog，`@MainActor` |
 | `FeedFocusResolver.swift` | 列表刷新后保留焦点 id |
+| `PersonFeedProfileSheet.swift` | 人员详情与出镜视频筛选 |
 
 **Feed 约束**：不直接调用 `PlayerPool`，经 `FeedPlaybackCoordinator` → `PlaybackScheduler`。
 
@@ -132,10 +144,24 @@ Security-Scoped 引用计数。
 
 ## Domain / PersonLibrary
 
-详见 [人员库 v1](person-library.md) 与 **[人员库 v2 设计（业界标准）](person-library-v2.md)**。
+详见 [人员库 v1](person-library.md) 与 **[人员库 v2 设计（业界标准）](person-library-v2.md)**（v2 已落地）。
 
 | 文件 | 说明 |
 |------|------|
+| `Detection/FaceDetectorProtocol.swift` | Vision / SCRFD-500m / SCRFD-10G 检测切换 |
+| `Detection/SCRFDCoreMLFaceDetector.swift` | 参数化 SCRFD Core ML（500m / 10G） |
+| `Detection/SCRFDPostProcessor.swift` | 多尺度解码 + NMS（meta `scaleOutputs`） |
+| `BuffaloL/BuffaloLLandmark106Engine.swift` | 2d106det 106 点（实验） |
+| `BuffaloL/BuffaloLGenderAgeEngine.swift` | genderage 性别/年龄（实验） |
+| `BuffaloL/BuffaloLExperimentalEnricher.swift` | 实验管线编排 |
+| `ArcFaceEmbeddingEngine.swift` | ArcFace R50 优先 / MBF 回退 |
+| `PersonLibraryEvaluation.swift` | 黄金集 FAR/FRR（`PersonLibraryGoldenBaseline.json`） |
+| `PersonEmbeddingIndex.swift` | hnswlib 向量索引（C++ bridge） |
+| `PersonGraphClusteringService.swift` | Chinese Whispers 全库整理 |
+| `HDBSCANClusterer.swift` | 视频内人脸聚类 |
+| `PersonIdentityResolver.swift` | hnsw 召回 + 精确重排 + 二段阈值 |
+| `VideoFaceSession.swift` / `LightFaceTracker.swift` | 播放轻量 track |
+| `PortraitCachingPipeline.swift` | aligned chip 持久化 |
 | `PersonDanmakuService.swift` | 人物弹幕；`TemplatePersonDanmakuBackend` |
 | `PersonAISuggestionService.swift` | 昵称 / 简介；`RulePersonAISuggestionBackend` |
 | `PersonPersonalityPolicy.swift` | 规则性格原型 + 口癖 |
@@ -150,6 +176,6 @@ Security-Scoped 引用计数。
 |------|------|
 | `PlaybackCoordinator` | `PlaybackScheduler` |
 | `PreloadManager` | `PrewarmPipeline` |
-| `PlayerCellBinding` / Cell 内 Layer | `FullscreenPlayerHostView` |
+| `PlayerCellBinding` / 全屏固定 Host | Cell 内 `playerSlotView` + 动态 mount |
 | `ThumbnailCache` | `ThumbnailPipeline` |
 | `AVPlayer+Loop.swift` | `PlayerPool` 槽位 loop observer |

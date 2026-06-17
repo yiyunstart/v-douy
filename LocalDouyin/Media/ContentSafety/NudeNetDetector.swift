@@ -28,11 +28,20 @@ final class NudeNetDetector {
             session: yoloSession,
             input: prepared.inputData
         )
-        let selected = try runNMS(
-            session: nmsSession,
-            detection: detectionOutput,
-            scoreThreshold: minConfidence
-        )
+        guard yoloHasCandidates(detectionOutput, scoreThreshold: minConfidence) else {
+            return []
+        }
+        let selected: [Float]
+        do {
+            selected = try runNMS(
+                session: nmsSession,
+                detection: detectionOutput,
+                scoreThreshold: minConfidence
+            )
+        } catch {
+            // CoreML EP 在 NMS 输入 shape {0,3} 时会失败；视为本帧无命中。
+            return []
+        }
 
         return postprocess(
             selected: selected,
@@ -55,23 +64,28 @@ final class NudeNetDetector {
 
         do {
             let env = try ORTEnv(loggingLevel: .warning)
-            let options = try ORTSessionOptions()
-            try options.setIntraOpNumThreads(1)
+
+            let yoloOptions = try ORTSessionOptions()
+            try yoloOptions.setIntraOpNumThreads(1)
             if ORTIsCoreMLExecutionProviderAvailable() {
                 let coreMLOptions = ORTCoreMLExecutionProviderOptions()
                 coreMLOptions.enableOnSubgraphs = true
-                try options.appendCoreMLExecutionProvider(with: coreMLOptions)
+                try yoloOptions.appendCoreMLExecutionProvider(with: coreMLOptions)
             }
+
+            // NMS 子图含动态 shape，CoreML EP 在 0 候选时会崩溃；仅 YOLO 走 CoreML。
+            let nmsOptions = try ORTSessionOptions()
+            try nmsOptions.setIntraOpNumThreads(1)
 
             let yolo = try ORTSession(
                 env: env,
                 modelPath: detectorURL.path,
-                sessionOptions: options
+                sessionOptions: yoloOptions
             )
             let nms = try ORTSession(
                 env: env,
                 modelPath: nmsURL.path,
-                sessionOptions: options
+                sessionOptions: nmsOptions
             )
 
             self.env = env
@@ -167,6 +181,23 @@ final class NudeNetDetector {
         return Data(referencing: outputData).withUnsafeBytes { rawBuffer in
             Array(rawBuffer.bindMemory(to: Float.self).prefix(count))
         }
+    }
+
+    /// YOLO 输出 [1, 22, 2100]：每 anchor 4 bbox + 18 class；无候选则跳过 NMS。
+    private func yoloHasCandidates(_ detection: [Float], scoreThreshold: Float) -> Bool {
+        let numAnchors = 2100
+        let channels = 22
+        guard detection.count >= numAnchors * channels else { return false }
+
+        for anchor in 0..<numAnchors {
+            let base = anchor * channels
+            for classIndex in 4..<channels {
+                if detection[base + classIndex] >= scoreThreshold {
+                    return true
+                }
+            }
+        }
+        return false
     }
 
     private func runNMS(

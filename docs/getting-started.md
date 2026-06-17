@@ -61,7 +61,19 @@ open LocalDouyin.xcodeproj
 3. 回到 **播放** Tab 上下滑动浏览
 4. 可在设置中开启 **高能节选**、**人员库**、**Vision Lab** 等能力
 
+### 人员库模型（可选）
+
+首次编译前若安装包内缺少人脸模型，可在项目根目录运行：
+
+```bash
+bash scripts/ensure_bundled_models.sh
+```
+
+将生成 / 检查 ArcFace R50、SCRFD、InspireFace 等资源。buffalo_l 实验模型（det_10g · 106 点 · genderage）见 [人员库 v2 · 附录 C](person-library-v2.md#附录-cbundled-模型与脚本)。
+
 ## 命令行编译
+
+模拟器：
 
 ```bash
 xcodebuild \
@@ -70,6 +82,27 @@ xcodebuild \
   -destination 'platform=iOS Simulator,name=iPhone 16' \
   build
 ```
+
+真机（需已连接并信任开发者证书）：
+
+```bash
+xcodebuild \
+  -project LocalDouyin.xcodeproj \
+  -scheme LocalDouyin \
+  -destination 'id=<DEVICE_UDID>' \
+  -allowProvisioningUpdates \
+  build
+
+xcrun devicectl device install app \
+  --device <DEVICE_UDID> \
+  ~/Library/Developer/Xcode/DerivedData/LocalDouyin-*/Build/Products/Debug-iphoneos/LocalDouyin.app
+
+xcrun devicectl device process launch \
+  --device <DEVICE_UDID> \
+  com.qitengfei.LocalDouyin
+```
+
+`xcrun xctrace list devices` 可查看已连接设备的 UDID。
 
 ## 构建文档站点
 

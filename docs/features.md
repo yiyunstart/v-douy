@@ -17,24 +17,26 @@ flowchart TB
 
 ## 播放（Feed）
 
-抖音式竖滑全屏播放页，v0.2 采用 **FocusIndexController + FeedPlaybackCoordinator + PlaybackScheduler + 封面 crossfade**。
+抖音式竖滑全屏播放页，采用 **Cell 内嵌播放器 + 滚动跟手 + 首帧就绪淡出**，调度仍由 **FocusIndexController → FeedPlaybackCoordinator → PlaybackScheduler** 完成。
 
 ### 交互
 
 | 手势 / 操作 | 行为 |
 |-------------|------|
-| 上滑 / 下滑 | 切换视频（`FocusIndexController` 更新焦点） |
+| 上滑 / 下滑 | 当前视频随 Cell 上推，下一条从底部进入；滑过 50% 切换焦点并预加载 |
 | 点击画面 | 暂停 / 继续（`PlaybackScheduler.togglePlayPause`） |
 | 右侧爱心 | 收藏 / 取消收藏当前视频（仅播放 Tab） |
 | App 进入后台 | 自动暂停 |
 
-### 视觉（v0.2）
+### 视觉与切换（v0.5）
 
-- Cell 先展示 **ThumbnailPipeline** 加载的封面
-- 视频 ready 后 **FullscreenPlayerHostView** 全屏播放
-- 封面 0.2s crossfade 淡出，**FullscreenPlayerHostView** 全屏播放（Cell 不挂 Layer）
+- **滚动跟手**：`FullscreenPlayerHostView` 挂载于 `FeedCell.playerSlotView`，随 `UICollectionView` 一起位移（非全屏固定 Layer）
+- **封面占位**：Cell 封面 + Host 过渡封面双层保护；切换时不 `detach` 播放器，避免黑屏
+- **首帧淡出**：监听 `AVPlayerLayer.isReadyForDisplay`，就绪后 Cell 封面与 Host 封面同步 0.2s 淡出
+- **分页吸附**：`FeedLayout` 自定义 `targetContentOffset`（速度感知）；参数集中于 `FeedScrollTuning`
+- **系统预取**：`UICollectionViewDataSourcePrefetching` 提前拉取下一条封面
 - 底部显示视频名称
-- **横竖屏策略**（`VideoDisplayMetadata`，阈值 1.0）：竖屏 `aspectFill` 铺满；横屏/方形 `aspectFit` 宽度撑满、上下黑边。元数据由 `VideoAspectCache` + `VideoMetadataProbe`（Prewarm / PlayerPool 单次 resolve）提供
+- **横竖屏策略**（`VideoDisplayMetadata`，阈值 1.0）：竖屏 `aspectFill` 铺满；横屏/方形 `aspectFit` 宽度撑满、上下黑边
 
 ### 列表焦点
 
@@ -140,13 +142,19 @@ SwiftUI `Form` 页面：
 | 能力 | 说明 |
 |------|------|
 | 播放采样 + 后台全库索引 | 默认后台索引开；设置页显示索引进度 |
-| Feed 头像栈 | 右上最多 3 人；**点头像**可跳到出镜时刻或「只看 TA 的视频」 |
-| 人员管理 | 全部 / **待确认** inbox；确认、删除、**移出**（拆分为新 Person）、**合并到…** |
+| 人脸检测 | Vision（默认）/ **SCRFD-500m** 增强 / **SCRFD-10G**（buffalo_l 实验） |
+| 人脸 Re-ID | **ArcFace R50**（默认 · schema v4）/ MBF 回退 / InspireFace |
+| buffalo_l 实验 | 106 点对齐增强、性别/年龄估计（不参与 Re-ID）；见 [v2 附录 C](person-library-v2.md#buffalo_l-实验套件可选) |
+| 索引模式 | auto / cast（多人）/ protagonist（主角） |
+| Feed 头像栈 | 右上最多 3 人；**点头像**打开人员详情 Sheet；**出镜视频**点击即筛选并播放该人视频 |
+| 人员管理 | 与播放页相同的人员详情；⋯ 编辑名称 / 合并；展示头像长按纠错 |
+| 整理人物 | Chinese Whispers 全库图聚类；hard pairs 用户反馈闭环 |
+| 诊断 | 向量索引、FAR/FRR、黄金集 category 分布、Re-embed from chips |
 | AI 文案 | 规则昵称 + 简介；带 `[ai]` Badge；用户改名后 Badge 消失 |
 | 人物弹幕 | JSON 模板随机；最多 5 条同屏；可随响度变化 |
 | BGProcessingTask | 充电息屏时系统可加速补扫未索引视频 |
 
-技术细节见 [人员库 v1](person-library.md)；**v2 业界标准设计**见 [person-library-v2.md](person-library-v2.md)。
+技术细节见 [人员库 v1](person-library.md)（历史）；**当前实现**见 [person-library-v2.md](person-library-v2.md)。
 
 **封面缓存**：内存 NSCache + 磁盘 LRU（`Caches/thumbnails`，最多 200 张）。文件夹视频封面/metadata 走 `BookmarkAccessManager` security scope。
 

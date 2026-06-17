@@ -22,20 +22,13 @@ final class FeedLayout: UICollectionViewFlowLayout {
         let pageHeight = collectionView.bounds.height
         guard pageHeight > 0 else { return proposedContentOffset }
 
-        let currentOffset = collectionView.contentOffset.y
-        let approximatePage = currentOffset / pageHeight
-
-        let targetPage: CGFloat
-        if abs(velocity.y) < 0.25 {
-            targetPage = round(approximatePage)
-        } else if velocity.y > 0 {
-            targetPage = ceil(approximatePage)
-        } else {
-            targetPage = floor(approximatePage)
-        }
-
-        let maxPage = max(CGFloat(collectionView.numberOfItems(inSection: 0) - 1), 0)
-        let clampedPage = min(max(targetPage, 0), maxPage)
-        return CGPoint(x: 0, y: clampedPage * pageHeight)
+        let itemCount = collectionView.numberOfItems(inSection: 0)
+        let targetPage = FeedScrollTuning.snapTargetPage(
+            currentOffsetY: collectionView.contentOffset.y,
+            pageHeight: pageHeight,
+            velocityY: velocity.y,
+            itemCount: itemCount
+        )
+        return CGPoint(x: 0, y: CGFloat(targetPage) * pageHeight)
     }
 }

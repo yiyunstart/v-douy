@@ -15,29 +15,21 @@ final class FocusIndexController {
     func settledIndex(for scrollView: UIScrollView) -> Int {
         let pageHeight = max(scrollView.bounds.height, 1)
         let itemCount = itemCountProvider?() ?? 0
-        guard itemCount > 0 else { return 0 }
-
-        let raw = Int(round(scrollView.contentOffset.y / pageHeight))
-        return min(max(raw, 0), itemCount - 1)
+        let pageOffset = scrollView.contentOffset.y / pageHeight
+        return FeedScrollTuning.settledIndex(pageOffset: pageOffset, itemCount: itemCount)
     }
 
     /// 滑动过程中的预测页（迟滞，避免边界抖动）。
     func dominantIndex(for scrollView: UIScrollView, anchoredTo currentFocus: Int? = nil) -> Int {
         let pageHeight = max(scrollView.bounds.height, 1)
         let itemCount = itemCountProvider?() ?? 0
-        guard itemCount > 0 else { return 0 }
-
         let anchor = currentFocus ?? focusedIndex
         let pageOffset = scrollView.contentOffset.y / pageHeight
-        let delta = pageOffset - CGFloat(anchor)
-
-        if delta > 0.5 {
-            return min(anchor + 1, itemCount - 1)
-        }
-        if delta < -0.5 {
-            return max(anchor - 1, 0)
-        }
-        return anchor
+        return FeedScrollTuning.dominantIndex(
+            pageOffset: pageOffset,
+            anchoredTo: anchor,
+            itemCount: itemCount
+        )
     }
 
     @discardableResult

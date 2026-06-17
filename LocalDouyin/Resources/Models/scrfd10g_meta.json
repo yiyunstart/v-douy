@@ -1,0 +1,59 @@
+{
+  "inputWidth": 640,
+  "inputHeight": 640,
+  "mean": 127.5,
+  "std": 128.0,
+  "scoreThreshold": 0.45,
+  "nmsThreshold": 0.4,
+  "maxDetections": 32,
+  "strides": [
+    8,
+    16,
+    32
+  ],
+  "numAnchors": 2,
+  "sourceOnnx": "buffalo_l/det_10g.onnx",
+  "coremlInputName": "input_1",
+  "coremlOutputNames": [
+    "var_717",
+    "var_830",
+    "var_943",
+    "var_731",
+    "var_844",
+    "var_957",
+    "var_745",
+    "var_858",
+    "var_971"
+  ],
+  "onnxOutputNames": [
+    "448",
+    "471",
+    "494",
+    "451",
+    "474",
+    "497",
+    "454",
+    "477",
+    "500"
+  ],
+  "scaleOutputs": [
+    {
+      "score": "var_717",
+      "box": "var_731",
+      "kps": "var_745",
+      "anchorCount": 12800
+    },
+    {
+      "score": "var_830",
+      "box": "var_844",
+      "kps": "var_858",
+      "anchorCount": 3200
+    },
+    {
+      "score": "var_943",
+      "box": "var_957",
+      "kps": "var_971",
+      "anchorCount": 800
+    }
+  ]
+}

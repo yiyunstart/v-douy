@@ -2,27 +2,32 @@ import XCTest
 @testable import LocalDouyin
 
 final class PersonCentroidServiceTests: XCTestCase {
-    func testRecomputeUsesOnlyConfirmedFaces() {
+    func testRecomputeAveragesMultipleFaces() {
         let personID = UUID()
-        let confirmed = makeFace(personID: personID, values: [1, 0], status: .confirmed)
-        let proposed = makeFace(personID: personID, values: [0, 1], status: .proposed)
+        let first = makeFace(personID: personID, values: [1, 0])
+        let second = makeFace(personID: personID, values: [0, 1])
 
         let centroid = PersonCentroidService.recompute(
             personID: personID,
-            faces: [confirmed, proposed]
+            faces: [first, second]
         )
 
-        XCTAssertEqual(centroid, PersonCentroidService.normalizeEmbedding(confirmed.embedding))
+        guard let centroid else {
+            return XCTFail("Expected centroid")
+        }
+        let floats = centroid.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
+        XCTAssertEqual(floats[0], floats[1], accuracy: 0.0001)
+        let magnitude = sqrt(floats.reduce(0) { $0 + $1 * $1 })
+        XCTAssertEqual(magnitude, 1, accuracy: 0.0001)
     }
 
-    func testRecomputeFallsBackToBestProposedWhenNoConfirmed() {
+    func testRecomputeUsesSingleFaceWhenOnlyOneExists() {
         let personID = UUID()
-        let low = makeFace(personID: personID, values: [1, 0], status: .proposed, quality: 0.2)
-        let high = makeFace(personID: personID, values: [0, 1], status: .proposed, quality: 0.9)
+        let face = makeFace(personID: personID, values: [1, 0])
 
-        let centroid = PersonCentroidService.recompute(personID: personID, faces: [low, high])
+        let centroid = PersonCentroidService.recompute(personID: personID, faces: [face])
 
-        XCTAssertEqual(centroid, PersonCentroidService.normalizeEmbedding(high.embedding))
+        XCTAssertEqual(centroid, PersonCentroidService.normalizeEmbedding(face.embedding))
     }
 
     func testRecomputeReturnsNilWhenNoFaces() {
@@ -42,7 +47,6 @@ final class PersonCentroidServiceTests: XCTestCase {
     private func makeFace(
         personID: UUID,
         values: [Float],
-        status: FaceConfirmationStatus,
         quality: Float = 1
     ) -> FaceRecord {
         FaceRecord(
@@ -54,7 +58,7 @@ final class PersonCentroidServiceTests: XCTestCase {
             embedding: makeEmbedding(values),
             qualityScore: quality,
             personID: personID,
-            confirmationStatus: status
+            confirmationStatus: .confirmed
         )
     }
 

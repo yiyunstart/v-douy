@@ -16,12 +16,12 @@
 
 ## 核心能力
 
-- **竖滑切换**：全屏分页 `UICollectionView`，焦点由 `FocusIndexController` 统一管理
-- **丝滑起播**：`ThumbnailPipeline` 封面占位 + `FullscreenPlayerHostView` 全屏渲染
+- **抖音式竖滑**：视频随 Cell 滚动上推，下一条从底部进入；`FeedLayout` 速度感知分页 + `FocusIndexController` 过半切焦点
+- **丝滑起播**：`ThumbnailPipeline` 封面占位；`AVPlayerLayer.isReadyForDisplay` 就绪后 0.2s 淡出，切换无闪黑
 - **双数据源**：相册视频 + 本地文件夹（mp4 / mov / m4v 等）
-- **播放器池**：3 槽位 `AVPlayer`，`PrewarmPipeline` 三阶段预加载（metadata → prepare → play）
+- **播放器池**：3 槽位 `AVPlayer`（`FeedScrollTuning`），`PrewarmPipeline` 三阶段预加载（metadata → prepare → play）
 - **高能节选**：音轨分析 + 10 秒高能片段（⚡）
-- **人员库**：本地人脸索引、Feed 头像栈、人物弹幕
+- **人员库 v2**：ArcFace R50、hnsw 向量索引、视频内 HDBSCAN、Chinese Whispers 整理、黄金集评测
 - **Vision Lab / 内容安全 / 音轨可视化**：可选播放 overlay 与设置项
 - **性能观测**：`PlaybackMetrics` 记录 time_to_first_frame
 
@@ -60,7 +60,7 @@ ios-douy/
 │   ├── App/
 │   ├── Domain/
 │   ├── Data/
-│   ├── Scroll/              # FocusIndexController
+│   ├── Scroll/              # FeedScrollTuning, FocusIndexController
 │   ├── Playback/            # Engine, Scheduler, Pool, Prewarm
 │   ├── Media/               # Thumbnail, PersonLibrary, Audio, ContentSafety…
 │   ├── Render/              # FullscreenPlayerHostView

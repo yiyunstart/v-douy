@@ -4,6 +4,7 @@ import UIKit
 
 @MainActor
 protocol FeedPlaybackCoordinatorDelegate: AnyObject {
+    func playbackCoordinator(_ coordinator: FeedPlaybackCoordinator, mountPlayerHostAt index: Int)
     func playbackCoordinator(_ coordinator: FeedPlaybackCoordinator, applyDisplayLayoutAt index: Int, reloadCover: Bool)
     func playbackCoordinator(_ coordinator: FeedPlaybackCoordinator, showCoverAt index: Int)
     func playbackCoordinator(_ coordinator: FeedPlaybackCoordinator, crossfadeCoverOutAt index: Int)
@@ -123,15 +124,16 @@ final class FeedPlaybackCoordinator: PlaybackSchedulerDelegate {
         AudioAnalysisEngine.shared.detachPlayback()
         guard items.indices.contains(index) else { return }
 
+        delegate?.playbackCoordinator(self, mountPlayerHostAt: index)
+
         let item = items[index]
         let metadata = metadata(for: item)
-        var shouldDetachPlayer = true
+        focusedIndex = index
 
         if let size = delegate?.playbackCoordinatorThumbnailSize(self), size.width > 0 {
             if let cached = thumbnailPipeline.cachedThumbnail(for: item, displayMetadata: metadata) {
                 playerHost.setTransitionCover(cached, metadata: metadata)
             } else {
-                shouldDetachPlayer = false
                 Task { [weak self] in
                     guard let self else { return }
                     let image = await self.thumbnailPipeline.loadThumbnail(
@@ -141,17 +143,13 @@ final class FeedPlaybackCoordinator: PlaybackSchedulerDelegate {
                     )
                     await MainActor.run {
                         guard self.focusedIndex == index, let image else { return }
+                        self.delegate?.playbackCoordinator(self, mountPlayerHostAt: index)
                         self.playerHost.setTransitionCover(image, metadata: metadata)
                     }
                 }
             }
         }
 
-        if shouldDetachPlayer {
-            playerHost.detach(clearCover: false)
-        }
-
-        focusedIndex = index
         playerHost.applyDisplayMetadata(metadata)
         delegate?.playbackCoordinator(self, showCoverAt: index)
         guard isFeedVisible else { return }
@@ -178,12 +176,16 @@ final class FeedPlaybackCoordinator: PlaybackSchedulerDelegate {
 
     private func presentPlayback(at index: Int, player: AVPlayer) async {
         guard isFeedVisible, items.indices.contains(index), index == focusedIndex else { return }
+        delegate?.playbackCoordinator(self, mountPlayerHostAt: index)
+
         let item = items[index]
         var metadata = metadata(for: item)
 
         player.isMuted = PlaybackPreferences.isMuted
-        playerHost.attach(player: player, displayMetadata: metadata)
-        delegate?.playbackCoordinator(self, crossfadeCoverOutAt: index)
+        playerHost.attach(player: player, displayMetadata: metadata) { [weak self] in
+            guard let self else { return }
+            self.delegate?.playbackCoordinator(self, crossfadeCoverOutAt: index)
+        }
 
         if VideoAspectCache.shared.needsProbe(for: item.id),
            let playerItem = player.currentItem,

@@ -4,8 +4,8 @@
 
 相关代码：`LocalDouyin/Media/PersonLibrary/`、`LocalDouyin/Data/PersonLibrary/`、`LocalDouyin/Domain/PersonLibrary/`。
 
-!!! note "v2 设计稿"
-    **业界标准**完整规格见 **[人员库 v2 设计](person-library-v2.md)**（Quality Gate · HDBSCAN · hnsw · 二段阈值 · 图聚类 · 黄金集；待实现）。
+!!! note "v2 已落地"
+    **业界标准**完整规格与实现说明见 **[人员库 v2 设计](person-library-v2.md)**（Quality Gate · HDBSCAN · hnsw · 二段阈值 · 图聚类 · SCRFD · ArcFace R50 · buffalo_l 实验套件 · 黄金集）。本文档侧重 v1 历史与问题分析；当前 App 默认走 v2 流水线。
 
 ---
 
@@ -78,18 +78,22 @@ flowchart TB
 
 | 维度 | ArcFace（默认） | InspireFace（可选） |
 |------|-----------------|---------------------|
-| 交付物 | `ArcFaceMBF.mlpackage`（InsightFace buffalo_sc · w600k_mbf） | `InspireFace.framework` + tar 包 `InspireFacePikachu` |
-| 检测 | 上游 Vision 已检脸 | SDK 在裁剪图上 **再检测一次** |
-| 对齐 | Vision landmark + `FaceAlignmentService` 5 点模板（112×112） | 方形裁剪，无 Vision 对齐 |
+| 交付物 | `ArcFaceR50.mlpackage`（**优先** · buffalo_l w600k_r50 · schema **v4**）+ `ArcFaceMBF.mlpackage`（回退 · buffalo_sc · v2） | `InspireFace.framework` + tar 包 `InspireFacePikachu` |
+| 检测 | 上游 Vision / SCRFD（可选） | SDK 在裁剪图上 **再检测一次** |
+| 对齐 | Vision / SCRFD 5 点 / 实验 106 点 + `FaceAlignmentService` Umeyama（112×112） | 方形裁剪，无 Vision 对齐 |
 | 推理 | Core ML | SDK Session + ANE |
 | 模拟器 | ✅ | ❌（需 `INSPIRE_FACE_LINKED` 真机） |
-| schema 版本 | 2 | 3 |
+| schema 版本 | 4（R50）/ 2（MBF 回退） | 3 |
 
 **向量不可混比**：切换后端须 **重建人脸索引**（保留人员名称，清除脸图样本与质心）。
 
 转换脚本：
 
-- ArcFace：`scripts/convert_arcface_model.sh`（ONNX → Torch → CoreML）
+- ArcFace R50：`scripts/convert_arcface_r50_model.sh`（buffalo_l · w600k_r50）
+- ArcFace MBF 回退：`scripts/convert_arcface_model.sh`（buffalo_sc · w600k_mbf）
+- SCRFD-500m：`scripts/convert_scrfd_model.sh`
+- buffalo_l 实验（det_10g · 2d106det · genderage）：`scripts/convert_buffalo_l_experimental_models.sh`
+- 一键检查：`scripts/ensure_bundled_models.sh`
 - InspireFace：`scripts/setup_inspireface.sh`
 
 ### 工业化推荐（生产默认）
@@ -107,6 +111,17 @@ ArcFace Core ML（固定模型版本）
 - **Release 固定 ArcFace**；InspireFace 适合真机对比实验，不宜长期双轨让用户切换。
 - 模型元数据应记录 `model_id`、`preprocess` 版本，而不只依赖 `FaceEmbeddingBackend` enum。
 - 换模型时优先对已有 portrait **离线 re-embed**，避免全库重扫视频。
+
+### InsightFace 模型包：buffalo_sc vs buffalo_l
+
+| 组件 | buffalo_sc（生产默认） | buffalo_l |
+|------|------------------------|-----------|
+| 检测 | det_500m → SCRFD-500m | det_10g → SCRFD-10G（**实验**） |
+| 识别 | w600k_mbf → ArcFace MBF（schema v2 回退） | w600k_r50 → ArcFace R50（**默认** · schema v4） |
+| 关键点 | 检测自带 5 点 | 2d106det 106 点（**实验**） |
+| 属性 | — | genderage 性别/年龄（**实验**） |
+
+App 默认混用：**SCRFD-500m 检测 + ArcFace R50 识别**。开启设置页「实验 · buffalo_l 完整套件」后可选用 det_10g、106 点对齐与 genderage。详见 [v2 §3.1](person-library-v2.md#31-检测层facedetectorprotocol) 与 [附录 C](person-library-v2.md#buffalo_l-实验套件可选)。
 
 ---
 
@@ -212,18 +227,18 @@ ArcFace 经 `ONNX → onnx2torch → trace → CoreML` 自转换，应与原生 
 
 ## 改进路线
 
-v1 将全部由 **[人员库 v2 设计（业界标准）](person-library-v2.md)** 替换。v2 为 **单一目标架构**，分 **M1～M6** 里程碑交付：
+v1 核心限制已由 **[人员库 v2 设计（业界标准）](person-library-v2.md)** 替换并 **已落地**（M1～M6）。里程碑摘要：
 
-| 里程碑 | 内容 |
-|--------|------|
-| M1 | Quality Gate · Umeyama · aligned chip · 多人 track |
-| M2 | 后台 HDBSCAN · protagonist · minScreenTime |
-| M3 | hnsw · 二段阈值 · proposed |
-| M4 | Chinese Whispers · hard pairs · 整理人物 |
-| M5 | 黄金集 FAR/FRR CI · re-embed from chips |
-| M6 | SCRFD · 音轨融合主角 · 可选大模型 |
+| 里程碑 | 内容 | 状态 |
+|--------|------|------|
+| M1 | Quality Gate · Umeyama · aligned chip · 多人 track | 已完成 |
+| M2 | 后台 HDBSCAN · protagonist · minScreenTime | 已完成 |
+| M3 | hnsw · 二段阈值 · proposed | 已完成 |
+| M4 | Chinese Whispers · hard pairs · 整理人物 | 已完成 |
+| M5 | 黄金集 FAR/FRR · re-embed from chips · 诊断页 | 已完成（基线 65 对 JSON） |
+| M6 | SCRFD · ArcFace R50 · buffalo_l 实验 · 音轨融合主角 | 已完成 |
 
-v1 遗留问题（首帧锁定、fallback 幽灵 Person、对齐缺旋转等）在 v2 设计中 **直接删除或替换**，不再作为独立 patch 维护。
+v1 遗留问题（首帧锁定、fallback 幽灵 Person、对齐缺旋转等）在 v2 中 **直接删除或替换**，不再作为独立 patch 维护。
 
 ---
 
@@ -233,7 +248,9 @@ v1 遗留问题（首帧锁定、fallback 幽灵 Person、对齐缺旋转等）�
 |------|------|
 | 引擎与队列 | `Media/PersonLibrary/PersonLibraryCoordinator.swift` |
 | 检测 / 裁剪 / 抽帧 | `Media/PersonLibrary/PersonLibraryVision.swift` |
-| ArcFace Core ML | `Media/PersonLibrary/ArcFaceEmbeddingEngine.swift` |
+| 检测（Vision / SCRFD / SCRFD-10G 实验） | `Media/PersonLibrary/Detection/` |
+| buffalo_l 实验（106 点 · genderage） | `Media/PersonLibrary/BuffaloL/` |
+| ArcFace Core ML（R50 优先 / MBF 回退） | `Media/PersonLibrary/ArcFaceEmbeddingEngine.swift` |
 | InspireFace SDK | `Media/PersonLibrary/InspireFaceEmbeddingEngine.swift` |
 | 5 点对齐 | `Media/PersonLibrary/FaceAlignmentService.swift` |
 | 聚类 / 质心 | `Domain/PersonLibrary/PersonLibraryServices.swift` |

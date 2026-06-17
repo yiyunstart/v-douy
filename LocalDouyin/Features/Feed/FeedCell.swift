@@ -3,11 +3,19 @@ import UIKit
 final class FeedCell: UICollectionViewCell {
     static let reuseIdentifier = "FeedCell"
 
+    /// 视频渲染槽：播放器挂在此处，随 Cell 一起滚动，形成抖音式上推效果。
+    let playerSlotView: UIView = {
+        let view = UIView()
+        view.backgroundColor = .black
+        view.translatesAutoresizingMaskIntoConstraints = false
+        return view
+    }()
+
     private let coverImageView: UIImageView = {
         let imageView = UIImageView()
         imageView.contentMode = .scaleAspectFill
         imageView.clipsToBounds = true
-        imageView.backgroundColor = .black
+        imageView.backgroundColor = .clear
         imageView.translatesAutoresizingMaskIntoConstraints = false
         return imageView
     }()
@@ -37,11 +45,17 @@ final class FeedCell: UICollectionViewCell {
     override init(frame: CGRect) {
         super.init(frame: frame)
         contentView.backgroundColor = .black
+        contentView.addSubview(playerSlotView)
         contentView.addSubview(coverImageView)
         contentView.addSubview(teaserLabel)
         contentView.addSubview(titleLabel)
 
         NSLayoutConstraint.activate([
+            playerSlotView.topAnchor.constraint(equalTo: contentView.topAnchor),
+            playerSlotView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+            playerSlotView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+            playerSlotView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
+
             coverImageView.topAnchor.constraint(equalTo: contentView.topAnchor),
             coverImageView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
             coverImageView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
@@ -73,6 +87,13 @@ final class FeedCell: UICollectionViewCell {
         teaserLabel.text = nil
         teaserLabel.alpha = 0
         teaserLabel.layer.removeAllAnimations()
+    }
+
+    func mountPlayerHost(_ host: UIView) {
+        host.removeFromSuperview()
+        playerSlotView.addSubview(host)
+        host.frame = playerSlotView.bounds
+        host.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     }
 
     func configure(with item: MediaItem, index: Int, displayMetadata: VideoDisplayMetadata) {
@@ -115,13 +136,18 @@ final class FeedCell: UICollectionViewCell {
         coverImageView.alpha = 1
     }
 
-    func crossfadeCoverOut(duration: TimeInterval = 0.2) {
+    func crossfadeCoverOut(duration: TimeInterval = 0.2, completion: (() -> Void)? = nil) {
         guard coverImageView.alpha > 0 else {
             coverHiddenForVideo = true
+            completion?()
             return
         }
         coverHiddenForVideo = true
         coverImageView.layer.removeAllAnimations()
-        coverImageView.alpha = 0
+        UIView.animate(withDuration: duration, delay: 0, options: [.curveEaseOut]) {
+            self.coverImageView.alpha = 0
+        } completion: { _ in
+            completion?()
+        }
     }
 }

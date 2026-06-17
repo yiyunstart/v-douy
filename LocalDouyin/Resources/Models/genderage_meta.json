@@ -1,0 +1,11 @@
+{
+  "inputWidth": 96,
+  "inputHeight": 96,
+  "mean": 127.5,
+  "std": 128.0,
+  "sourceOnnx": "buffalo_l/genderage.onnx",
+  "coremlInputName": "data",
+  "coremlOutputNames": [
+    "var_771"
+  ]
+}

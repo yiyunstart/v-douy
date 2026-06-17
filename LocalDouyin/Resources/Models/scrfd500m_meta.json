@@ -1,0 +1,48 @@
+{
+  "inputWidth": 640,
+  "inputHeight": 640,
+  "mean": 127.5,
+  "std": 128.0,
+  "scoreThreshold": 0.45,
+  "nmsThreshold": 0.4,
+  "maxDetections": 32,
+  "strides": [
+    8,
+    16,
+    32
+  ],
+  "numAnchors": 2,
+  "coremlInputName": "input_1",
+  "scaleOutputs": [
+    {
+      "score": "var_672",
+      "box": "var_686",
+      "kps": "var_700",
+      "anchorCount": 12800
+    },
+    {
+      "score": "var_798",
+      "box": "var_812",
+      "kps": "var_826",
+      "anchorCount": 3200
+    },
+    {
+      "score": "var_924",
+      "box": "var_938",
+      "kps": "var_952",
+      "anchorCount": 800
+    }
+  ],
+  "outputNames": [
+    "443",
+    "468",
+    "493",
+    "446",
+    "471",
+    "496",
+    "449",
+    "474",
+    "499"
+  ],
+  "sourceOnnx": "buffalo_sc/det_500m.onnx"
+}

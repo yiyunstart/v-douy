@@ -23,10 +23,18 @@ actor PersonLibraryIndexingQueue {
     }
 
     struct Job: Identifiable {
+        enum WorkKind: Sendable {
+            /// 抽帧：阶段一缓存 / 阶段二联扫
+            case frameScan
+            /// 阶段二：仅对已缓存头像做人脸识别
+            case recognitionFromCache
+        }
+
         let id = UUID()
         let mediaItem: MediaItem
         let timestamps: [TimeInterval]
         let priority: Priority
+        var workKind: WorkKind = .frameScan
         /// 播放采样已抽好的帧，避免与后台任务并行争用 ML。
         var prefetchedFrame: CGImage? = nil
     }
@@ -118,33 +126,187 @@ final class FaceIndexingPipeline {
     private let accessManager = BookmarkAccessManager.shared
     private let bookmarkStorage = BookmarkStorage()
 
-    private struct StoredFallbackFrame {
-        let jpegData: Data
-        let pixelSize: Int
-        let boundingBox: NormalizedRect
-        let timestamp: TimeInterval
-        let score: Float
-    }
-
-    private var bestFallbackByMediaID: [String: StoredFallbackFrame] = [:]
-    private let fallbackLock = NSLock()
+    private var sessions: [String: VideoFaceSession] = [:]
+    private var portraitSessions: [String: PortraitCacheSession] = [:]
+    private let sessionLock = NSLock()
 
     init(store: PersonLibraryStore = .shared) {
         self.store = store
     }
 
-    func process(mediaItem: MediaItem, timestamps: [TimeInterval]) async {
+    private func sessionKey(mediaItemID: String, path: PersonLibraryIndexingPath) -> String {
+        "\(mediaItemID)|\(path.rawValue)"
+    }
+
+    private func session(for mediaItem: MediaItem, path: PersonLibraryIndexingPath) -> VideoFaceSession {
+        sessionLock.lock()
+        defer { sessionLock.unlock() }
+        let key = sessionKey(mediaItemID: mediaItem.id, path: path)
+        if let existing = sessions[key] {
+            return existing
+        }
+        let created = VideoFaceSession(
+            mediaItemID: mediaItem.id,
+            path: path,
+            samplingInterval: PersonLibraryPreferences.faceSamplingInterval
+        )
+        sessions[key] = created
+        return created
+    }
+
+    private func portraitSession(for mediaItem: MediaItem, path: PersonLibraryIndexingPath) -> PortraitCacheSession {
+        sessionLock.lock()
+        defer { sessionLock.unlock() }
+        let key = sessionKey(mediaItemID: mediaItem.id, path: path)
+        if let existing = portraitSessions[key] {
+            return existing
+        }
+        let created = PortraitCacheSession(mediaItemID: mediaItem.id)
+        portraitSessions[key] = created
+        return created
+    }
+
+    func finalizeSession(
+        for mediaItem: MediaItem,
+        path: PersonLibraryIndexingPath,
+        sampledFrameCount: Int
+    ) throws {
+        sessionLock.lock()
+        let key = sessionKey(mediaItemID: mediaItem.id, path: path)
+        let recognitionSession = sessions.removeValue(forKey: key)
+        let portraitSession = portraitSessions.removeValue(forKey: key)
+        sessionLock.unlock()
+
+        if PersonLibraryPreferences.portraitCachingEnabled,
+           !store.isPortraitCached(mediaItem.id) {
+            let slots = portraitSession?.allSlots() ?? []
+            if slots.isEmpty {
+                try store.markPortraitCacheAttemptComplete(mediaItem.id, frameCount: sampledFrameCount)
+            } else {
+                try store.finalizePortraitCache(
+                    for: mediaItem,
+                    slots: slots,
+                    sampledFrameCount: sampledFrameCount,
+                    path: path
+                )
+            }
+        }
+
+        if PersonLibraryPreferences.faceRecognitionEnabled,
+           !store.isMediaIndexed(mediaItem.id) {
+            if let recognitionSession {
+                let audioProfile = AudioAnalysisCache.shared.load(mediaItemID: mediaItem.id)
+                let representatives = recognitionSession.finalize(
+                    mode: VideoIndexingPolicy.indexingMode,
+                    audioProfile: audioProfile
+                )
+                try store.finalizeVideoIdentity(
+                    for: mediaItem,
+                    representatives: representatives,
+                    sampledFrameCount: sampledFrameCount,
+                    path: path
+                )
+                logRecognitionFinalize(
+                    mediaItem: mediaItem,
+                    path: path,
+                    sampledFrameCount: sampledFrameCount,
+                    ingestedFaceCount: recognitionSession.ingestedFaceCount,
+                    representativeCount: representatives.count
+                )
+            } else if store.isPortraitCached(mediaItem.id) {
+                try store.recognizeFromPortraitCache(for: mediaItem)
+            }
+        }
+    }
+
+    private func logRecognitionFinalize(
+        mediaItem: MediaItem,
+        path: PersonLibraryIndexingPath,
+        sampledFrameCount: Int,
+        ingestedFaceCount: Int,
+        representativeCount: Int
+    ) {
+        if representativeCount == 0, ingestedFaceCount > 0 {
+            let message =
+                "扫 \(sampledFrameCount) 帧，入库 \(ingestedFaceCount) 张脸，但无稳定 track（\(path.rawValue)）"
+            PersonLibraryDiagnostics.recordFailure(
+                mediaItem: mediaItem,
+                stage: .faceAnalysis,
+                message: message
+            )
+            PersonLibraryLog.logger.warning(
+                "\(mediaItem.id, privacy: .public): \(message, privacy: .public)"
+            )
+        } else if representativeCount > 0 {
+            PersonLibraryLog.logger.info(
+                "Indexed \(mediaItem.id, privacy: .public) with \(representativeCount) person(s) via \(path.rawValue, privacy: .public)"
+            )
+        }
+    }
+
+    /// 仅阶段二：已有头像缓存时做人脸识别。
+    func processRecognitionFromCache(mediaItem: MediaItem) async {
+        guard PersonLibraryPreferences.faceRecognitionEnabled,
+              store.isPortraitCached(mediaItem.id),
+              !store.isMediaIndexed(mediaItem.id) else { return }
+
+        do {
+            try store.recognizeFromPortraitCache(for: mediaItem)
+        } catch {
+            PersonLibraryDiagnostics.recordFailure(
+                mediaItem: mediaItem,
+                stage: .faceAnalysis,
+                error: error
+            )
+        }
+    }
+
+    func process(mediaItem: MediaItem, timestamps: [TimeInterval], workKind: PersonLibraryIndexingQueue.Job.WorkKind = .frameScan) async {
         guard PersonLibraryPreferences.isEnabled else { return }
-        guard !store.isMediaIndexed(mediaItem.id) else { return }
+        guard !store.isMediaProcessingComplete(mediaItem.id) else { return }
+
+        if workKind == .recognitionFromCache {
+            await processRecognitionFromCache(mediaItem: mediaItem)
+            return
+        }
+
+        if PersonLibraryPreferences.faceRecognitionEnabled,
+           PersonLibraryPreferences.portraitCachingEnabled,
+           store.isPortraitCached(mediaItem.id),
+           !store.isMediaIndexed(mediaItem.id) {
+            await processRecognitionFromCache(mediaItem: mediaItem)
+            return
+        }
+
+        let needsFrameScan =
+            (PersonLibraryPreferences.portraitCachingEnabled && !store.isPortraitCached(mediaItem.id))
+            || (PersonLibraryPreferences.faceRecognitionEnabled
+                && !store.isMediaIndexed(mediaItem.id)
+                && !store.isPortraitCached(mediaItem.id))
+
+        guard needsFrameScan else {
+            if PersonLibraryPreferences.faceRecognitionEnabled,
+               store.isPortraitCached(mediaItem.id),
+               !store.isMediaIndexed(mediaItem.id) {
+                await processRecognitionFromCache(mediaItem: mediaItem)
+            }
+            return
+        }
 
         var sampledFrameCount = 0
         store.beginBatchIngest()
         defer {
             store.endBatchIngest()
-            completeIndexingAttemptIfNeeded(
-                mediaItem: mediaItem,
+            try? finalizeSession(
+                for: mediaItem,
+                path: .background,
                 sampledFrameCount: sampledFrameCount
             )
+            if PersonLibraryPreferences.faceRecognitionEnabled,
+               store.isPortraitCached(mediaItem.id),
+               !store.isMediaIndexed(mediaItem.id) {
+                Task { await self.processRecognitionFromCache(mediaItem: mediaItem) }
+            }
         }
 
         var activeFilesystemScope: URL?
@@ -163,20 +325,15 @@ final class FaceIndexingPipeline {
 
                 for (time, cgImage) in frames {
                     if Task.isCancelled { break }
-                    if store.isMediaIndexed(mediaItem.id) { break }
+                    if store.isMediaProcessingComplete(mediaItem.id) { break }
 
                     do {
-                        let completed = try await processVideoFrame(
+                        _ = try await processVideoFrame(
                             cgImage: cgImage,
                             mediaItem: mediaItem,
-                            timestamp: time
+                            timestamp: time,
+                            path: .background
                         )
-                        if completed {
-                            PersonLibraryLog.logger.info(
-                                "Finished indexing \(mediaItem.id, privacy: .public) after \(time)s"
-                            )
-                            break
-                        }
                     } catch {
                         PersonLibraryDiagnostics.recordFailure(
                             mediaItem: mediaItem,
@@ -186,19 +343,7 @@ final class FaceIndexingPipeline {
                         PersonLibraryLog.logger.error(
                             "Face analysis failed for \(mediaItem.id, privacy: .public) @ \(time): \(error.localizedDescription, privacy: .public)"
                         )
-                        considerFallbackFrame(
-                            cgImage: cgImage,
-                            mediaItem: mediaItem,
-                            timestamp: time
-                        )
                     }
-                }
-
-                if !store.isMediaIndexed(mediaItem.id) {
-                    try? store.finalizeVideoIfReady(
-                        for: mediaItem,
-                        sampledFrameCount: sampledFrameCount
-                    )
                 }
             } catch {
                 PersonLibraryDiagnostics.recordFailure(
@@ -226,184 +371,154 @@ final class FaceIndexingPipeline {
         }
     }
 
-    /// 无论成功、失败或无脸，都标记该视频已处理，避免后台队列反复卡住同一项。
     func completeIndexingAttemptIfNeeded(mediaItem: MediaItem, sampledFrameCount: Int) {
-        applyFallbackPortraitIfNeeded(for: mediaItem)
-        guard !store.isMediaIndexed(mediaItem.id) else { return }
-        do {
-            try store.markMediaIndexingAttemptComplete(
-                mediaItem.id,
-                frameCount: sampledFrameCount
-            )
-            PersonLibraryLog.logger.info(
-                "Marked indexing attempt complete for \(mediaItem.id, privacy: .public) (frames: \(sampledFrameCount))"
-            )
-        } catch {
-            PersonLibraryLog.logger.error(
-                "Failed to mark indexing attempt for \(mediaItem.id, privacy: .public): \(error.localizedDescription, privacy: .public)"
-            )
+        guard !store.isMediaProcessingComplete(mediaItem.id) else { return }
+        for path in [PersonLibraryIndexingPath.playback, .background] {
+            sessionLock.lock()
+            let key = sessionKey(mediaItemID: mediaItem.id, path: path)
+            let hasSession = sessions[key] != nil || portraitSessions[key] != nil
+            sessionLock.unlock()
+            if hasSession {
+                try? finalizeSession(for: mediaItem, path: path, sampledFrameCount: sampledFrameCount)
+            }
+        }
+        guard !store.isMediaProcessingComplete(mediaItem.id) else { return }
+        if PersonLibraryPreferences.portraitCachingEnabled, !store.isPortraitCached(mediaItem.id) {
+            try? store.markPortraitCacheAttemptComplete(mediaItem.id, frameCount: sampledFrameCount)
+        }
+        if PersonLibraryPreferences.faceRecognitionEnabled, !store.isMediaIndexed(mediaItem.id) {
+            do {
+                try store.markMediaIndexingAttemptComplete(mediaItem.id, frameCount: sampledFrameCount)
+            } catch {
+                PersonLibraryLog.logger.error(
+                    "Failed to mark indexing attempt for \(mediaItem.id, privacy: .public): \(error.localizedDescription, privacy: .public)"
+                )
+            }
         }
     }
 
-    private func applyFallbackPortraitIfNeeded(for mediaItem: MediaItem) {
-        guard !store.isMediaIndexed(mediaItem.id) else {
-            clearFallbackFrame(for: mediaItem.id)
-            return
-        }
-        if mediaItemHasPortrait(mediaItem.id) {
-            clearFallbackFrame(for: mediaItem.id)
-            return
-        }
-
-        guard let fallback = consumeFallbackFrame(for: mediaItem.id) else { return }
-
-        do {
-            _ = try store.ingestFallbackFramePortrait(
-                mediaItemID: mediaItem.id,
-                timestamp: fallback.timestamp,
-                jpegData: fallback.jpegData,
-                pixelSize: fallback.pixelSize,
-                qualityScore: fallback.score,
-                boundingBox: fallback.boundingBox
-            )
-            try store.finalizeVideoIfReady(for: mediaItem, sampledFrameCount: 1)
-            PersonLibraryLog.logger.info(
-                "Used clearest frame fallback portrait for \(mediaItem.id, privacy: .public)"
-            )
-        } catch {
-            PersonLibraryLog.logger.error(
-                "Fallback portrait ingest failed for \(mediaItem.id, privacy: .public): \(error.localizedDescription, privacy: .public)"
-            )
-        }
+    func clearSessionTracking(for mediaItemID: String) {
+        sessionLock.lock()
+        defer { sessionLock.unlock() }
+        sessions.removeValue(forKey: sessionKey(mediaItemID: mediaItemID, path: .playback))
+        sessions.removeValue(forKey: sessionKey(mediaItemID: mediaItemID, path: .background))
+        portraitSessions.removeValue(forKey: sessionKey(mediaItemID: mediaItemID, path: .playback))
+        portraitSessions.removeValue(forKey: sessionKey(mediaItemID: mediaItemID, path: .background))
     }
 
-    private func considerFallbackFrame(
-        cgImage: CGImage,
-        mediaItem: MediaItem,
-        timestamp: TimeInterval
-    ) {
-        guard let crop = PersonPortraitCropService.cropAndEncodeCenterSquare(from: cgImage) else { return }
-        let score = FrameClarityScorer.score(cgImage)
-        let imageSize = CGSize(width: cgImage.width, height: cgImage.height)
-        let boundingBox = PersonPortraitCropService.normalizedCenterSquareBounds(imageSize: imageSize)
-        let candidate = StoredFallbackFrame(
-            jpegData: crop.jpegData,
-            pixelSize: crop.pixelSize,
-            boundingBox: boundingBox,
-            timestamp: timestamp,
-            score: score
-        )
-
-        fallbackLock.lock()
-        defer { fallbackLock.unlock() }
-        if let existing = bestFallbackByMediaID[mediaItem.id], existing.score >= candidate.score {
-            return
-        }
-        bestFallbackByMediaID[mediaItem.id] = candidate
-    }
-
-    private func clearFallbackFrame(for mediaItemID: String) {
-        fallbackLock.lock()
-        defer { fallbackLock.unlock() }
-        bestFallbackByMediaID.removeValue(forKey: mediaItemID)
-    }
-
-    private func consumeFallbackFrame(for mediaItemID: String) -> StoredFallbackFrame? {
-        fallbackLock.lock()
-        defer { fallbackLock.unlock() }
-        return bestFallbackByMediaID.removeValue(forKey: mediaItemID)
-    }
-
-    private func mediaItemHasPortrait(_ mediaItemID: String) -> Bool {
-        guard let personID = try? store.primaryPersonID(forMediaItemID: mediaItemID) else {
-            return false
-        }
-        return ((try? store.portraitCount(forPersonID: personID, mediaItemID: mediaItemID)) ?? 0) > 0
-    }
-
-    func clearFallbackTracking(for mediaItemID: String) {
-        clearFallbackFrame(for: mediaItemID)
-    }
-
-    /// 处理单帧；返回 true 表示该视频已完成索引、后续不再处理。
+    /// 处理单帧：阶段一仅裁切缓存；阶段二不在抽帧路径联跑（走缓存后单次识别）。
+    @discardableResult
     func processVideoFrame(
         cgImage: CGImage,
         mediaItem: MediaItem,
-        timestamp: TimeInterval
-    ) async throws -> Bool {
-        if Task.isCancelled { return store.isMediaIndexed(mediaItem.id) }
-        if store.isMediaIndexed(mediaItem.id) { return true }
-
-        let detections = try FaceDetectionService.detectFaces(in: cgImage)
-        let imageSize = CGSize(width: cgImage.width, height: cgImage.height)
-        let validDetections = detections.filter {
-            FaceQualityScorer.passesThreshold(detection: $0, imageSize: imageSize)
-        }
-
-        guard !validDetections.isEmpty else {
-            considerFallbackFrame(cgImage: cgImage, mediaItem: mediaItem, timestamp: timestamp)
-            return false
-        }
-
-        if validDetections.count >= 2 {
-            _ = try ingestDetection(
-                validDetections[0],
-                cgImage: cgImage,
-                mediaItem: mediaItem,
-                timestamp: timestamp,
-                assignToPersonID: nil
-            )
-            clearFallbackFrame(for: mediaItem.id)
-            try store.finalizeVideoIfReady(for: mediaItem, sampledFrameCount: 1)
-            return true
-        }
-
-        let lockedPersonID = try store.primaryPersonID(forMediaItemID: mediaItem.id)
-        _ = try ingestDetection(
-            validDetections[0],
-            cgImage: cgImage,
-            mediaItem: mediaItem,
-            timestamp: timestamp,
-            assignToPersonID: lockedPersonID
-        )
-        clearFallbackFrame(for: mediaItem.id)
-        return false
-    }
-
-    private func ingestDetection(
-        _ detection: FaceDetectionResult,
-        cgImage: CGImage,
-        mediaItem: MediaItem,
         timestamp: TimeInterval,
-        assignToPersonID: UUID?
-    ) throws -> UUID {
-        let embedding = try FaceEmbeddingService.generateEmbedding(
-            from: cgImage,
-            faceBoundingBox: detection.boundingBox,
-            faceObservation: detection.observation
+        path: PersonLibraryIndexingPath = .playback
+    ) async throws -> Bool {
+        if Task.isCancelled { return store.isMediaProcessingComplete(mediaItem.id) }
+        if store.isMediaProcessingComplete(mediaItem.id) { return true }
+
+        let portraitStageActive =
+            PersonLibraryPreferences.portraitCachingEnabled
+            && !store.isPortraitCached(mediaItem.id)
+        // 开启头像缓存后，识别只在 finalize / recognizeFromPortraitCache 跑，不在每帧联扫。
+        let runInlineRecognition =
+            PersonLibraryPreferences.faceRecognitionEnabled
+            && !store.isMediaIndexed(mediaItem.id)
+            && !PersonLibraryPreferences.portraitCachingEnabled
+
+        let detector: FaceDetectorProtocol = portraitStageActive
+            ? VisionFaceDetector()
+            : FaceDetectorFactory.makeDetector()
+        let detections = try detector.detectFaces(in: cgImage)
+        let imageSize = CGSize(width: cgImage.width, height: cgImage.height)
+        let ranked = FaceQualityGate.rankDetections(detections, imageSize: imageSize)
+        guard !ranked.isEmpty else { return false }
+
+        let bucket = FaceQualityGate.samplingBucket(
+            for: timestamp,
+            interval: PersonLibraryPreferences.faceSamplingInterval
         )
 
-        let quality = FaceQualityScorer.score(detection: detection, imageSize: CGSize(
-            width: cgImage.width,
-            height: cgImage.height
-        ))
-        let portrait = PersonPortraitCropService.cropAndEncodePortrait(
-            from: cgImage,
-            faceBoundingBox: detection.boundingBox
-        )
+        var portraitIngested = 0
+        var recognitionIngested = 0
+        let faceLimit = portraitStageActive || runInlineRecognition
+            ? VideoIndexingPolicy.maxFacesPerFrame
+            : ranked.count
 
-        let input = PersonLibraryStore.IngestInput(
-            mediaItemID: mediaItem.id,
-            timestamp: timestamp,
-            boundingBox: detection.boundingBox,
-            embedding: embedding,
-            embeddingSchemaVersion: FaceEmbeddingService.currentSchemaVersion,
-            qualityScore: quality,
-            portraitJPEGData: portrait?.jpegData,
-            portraitPixelSize: portrait?.pixelSize ?? 0
-        )
+        for scored in ranked.prefix(faceLimit) {
+            var portraitCandidate: PortraitCachingPipeline.Candidate?
 
-        return try store.ingestDetectedFace(input, assignToPersonID: assignToPersonID)
+            if PersonLibraryPreferences.portraitCachingEnabled,
+               !store.isPortraitCached(mediaItem.id) {
+                if let candidate = PortraitCachingPipeline.processFace(
+                    cgImage: cgImage,
+                    scored: scored,
+                    timestamp: timestamp,
+                    bucketIndex: bucket
+                ) {
+                    let result = portraitSession(for: mediaItem, path: path).ingest(candidate)
+                    if result.shouldPublish {
+                        store.publishPortraitDraft(
+                            mediaItemID: mediaItem.id,
+                            slotID: result.slotID,
+                            candidate: candidate
+                        )
+                    }
+                    portraitCandidate = candidate
+                    portraitIngested += 1
+                }
+            }
+
+            if runInlineRecognition {
+                do {
+                    let observation: IndexedFaceObservation
+                    if let candidate = portraitCandidate {
+                        observation = try FaceEmbeddingPipeline.processPortraitCrop(
+                            portraitCGImage: candidate.portraitCGImage,
+                            originalBoundingBox: candidate.boundingBox,
+                            timestamp: timestamp,
+                            qualityMetrics: scored.metrics,
+                            bucketIndex: bucket
+                        )
+                    } else if let candidate = PortraitCachingPipeline.processFace(
+                        cgImage: cgImage,
+                        scored: scored,
+                        timestamp: timestamp,
+                        bucketIndex: bucket
+                    ) {
+                        observation = try FaceEmbeddingPipeline.processPortraitCrop(
+                            portraitCGImage: candidate.portraitCGImage,
+                            originalBoundingBox: candidate.boundingBox,
+                            timestamp: timestamp,
+                            qualityMetrics: scored.metrics,
+                            bucketIndex: bucket
+                        )
+                    } else {
+                        continue
+                    }
+                    session(for: mediaItem, path: path).ingest(observation, faceCountInFrame: ranked.count)
+                    recognitionIngested += 1
+                } catch FaceEmbeddingPipeline.PipelineError.qualityRejected {
+                    continue
+                } catch FaceEmbeddingPipeline.PipelineError.alignmentFailed,
+                        FaceEmbeddingPipeline.PipelineError.noFaceInPortraitCrop {
+                    continue
+                } catch {
+                    PersonLibraryLog.logger.debug(
+                        "Face embedding skipped @ \(timestamp): \(error.localizedDescription, privacy: .public)"
+                    )
+                    continue
+                }
+            }
+        }
+
+        if portraitIngested == 0, recognitionIngested == 0, !ranked.isEmpty {
+            PersonLibraryLog.logger.debug(
+                "Frame @ \(timestamp): detected \(ranked.count), no portrait/recognition ingested"
+            )
+        }
+
+        return (portraitIngested + recognitionIngested) > 0
     }
 
     private func resolveAVAsset(
@@ -525,7 +640,11 @@ final class FaceSamplingCoordinator {
     private func detachOnMain() {
         frameCapture.detach()
         if let mediaItem {
-            try? PersonLibraryStore.shared.finalizeVideoIfReady(for: mediaItem)
+            try? pipeline.finalizeSession(
+                for: mediaItem,
+                path: .playback,
+                sampledFrameCount: 0
+            )
             PersonLibraryEngine.shared.completeIndexingAttemptIfNeeded(
                 mediaItem: mediaItem,
                 sampledFrameCount: 0
@@ -539,12 +658,20 @@ final class FaceSamplingCoordinator {
         inFlightSample = false
     }
 
+    private static func shouldSkipPlaybackSampling(for mediaItemID: String) -> Bool {
+        guard PersonLibraryPreferences.portraitCachingEnabled else { return false }
+        guard PersonLibraryStore.shared.isPortraitCached(mediaItemID) else { return false }
+        if !PersonLibraryPreferences.faceRecognitionEnabled { return true }
+        return !PersonLibraryStore.shared.isMediaIndexed(mediaItemID)
+    }
+
     private func sampleCurrentFrame() {
         guard !inFlightSample,
               let player,
               let mediaItem,
               let item = player.currentItem else { return }
-        if PersonLibraryStore.shared.isMediaIndexed(mediaItem.id) { return }
+        if PersonLibraryStore.shared.isMediaProcessingComplete(mediaItem.id) { return }
+        if Self.shouldSkipPlaybackSampling(for: mediaItem.id) { return }
         guard item.status == .readyToPlay else { return }
         let seconds = CMTimeGetSeconds(player.currentTime())
         guard seconds.isFinite, seconds >= 0 else { return }
@@ -603,25 +730,73 @@ final class BackgroundFaceIndexer {
               PersonLibraryPreferences.backgroundIndexingEnabled else { return }
 
         Task {
-            let ids = items.map(\.id)
-            let unindexed = (try? PersonLibraryStore.shared.unindexedMediaItemIDs(from: ids)) ?? ids
-            let pendingItems = items.filter { unindexed.contains($0.id) }
+            let store = PersonLibraryStore.shared
+            for item in items {
+                if store.isMediaProcessingComplete(item.id) { continue }
 
-            for item in pendingItems {
-                let timestamps = VideoFaceFrameExtractor.uniformTimestamps(
-                    duration: max(item.duration, 1),
-                    count: VideoFaceFrameExtractor.backgroundSampleCount
-                )
-                let job = PersonLibraryIndexingQueue.Job(
-                    mediaItem: item,
-                    timestamps: timestamps,
-                    priority: .background
-                )
-                await indexingQueue.enqueue(job)
+                if Self.needsFrameScan(for: item.id, store: store) {
+                    let timestamps = VideoFaceFrameExtractor.uniformTimestamps(
+                        duration: max(item.duration, 1),
+                        count: VideoFaceFrameExtractor.backgroundSampleCount
+                    )
+                    var job = PersonLibraryIndexingQueue.Job(
+                        mediaItem: item,
+                        timestamps: timestamps,
+                        priority: .background,
+                        workKind: .frameScan
+                    )
+                    await indexingQueue.enqueue(job)
+                } else if Self.needsRecognitionFromCache(for: item.id, store: store) {
+                    let job = PersonLibraryIndexingQueue.Job(
+                        mediaItem: item,
+                        timestamps: [],
+                        priority: .background,
+                        workKind: .recognitionFromCache
+                    )
+                    await indexingQueue.enqueue(job)
+                }
             }
 
             await PersonLibraryEngine.shared.drainIndexingQueueIfNeeded()
         }
+    }
+
+    /// 阶段二补扫：已有头像缓存、尚未识别的视频。
+    func enqueueRecognitionBackfill(items: [MediaItem]) {
+        guard PersonLibraryPreferences.isEnabled,
+              PersonLibraryPreferences.faceRecognitionEnabled else { return }
+
+        Task {
+            let store = PersonLibraryStore.shared
+            for item in items where Self.needsRecognitionFromCache(for: item.id, store: store) {
+                let job = PersonLibraryIndexingQueue.Job(
+                    mediaItem: item,
+                    timestamps: [],
+                    priority: .background,
+                    workKind: .recognitionFromCache
+                )
+                await indexingQueue.enqueue(job)
+            }
+            await PersonLibraryEngine.shared.drainIndexingQueueIfNeeded()
+        }
+    }
+
+    private static func needsFrameScan(for mediaItemID: String, store: PersonLibraryStore) -> Bool {
+        if PersonLibraryPreferences.portraitCachingEnabled, !store.isPortraitCached(mediaItemID) {
+            return true
+        }
+        if PersonLibraryPreferences.faceRecognitionEnabled,
+           !store.isMediaIndexed(mediaItemID),
+           !store.isPortraitCached(mediaItemID) {
+            return true
+        }
+        return false
+    }
+
+    private static func needsRecognitionFromCache(for mediaItemID: String, store: PersonLibraryStore) -> Bool {
+        PersonLibraryPreferences.faceRecognitionEnabled
+            && store.isPortraitCached(mediaItemID)
+            && !store.isMediaIndexed(mediaItemID)
     }
 
     func cancelPending() {
@@ -703,21 +878,16 @@ final class PersonLibraryEngine {
     func drainIndexingQueueIfNeeded() async {
         await indexingQueue.runDrainLoop { [weak self, pipeline] job in
             guard let self else { return }
-            if store.isMediaIndexed(job.mediaItem.id) { return }
+            if store.isMediaProcessingComplete(job.mediaItem.id) { return }
 
             if let frame = job.prefetchedFrame {
                 do {
-                    let completed = try await pipeline.processVideoFrame(
+                    _ = try await pipeline.processVideoFrame(
                         cgImage: frame,
                         mediaItem: job.mediaItem,
-                        timestamp: job.timestamps.first ?? 0
+                        timestamp: job.timestamps.first ?? 0,
+                        path: .playback
                     )
-                    if completed {
-                        pipeline.completeIndexingAttemptIfNeeded(
-                            mediaItem: job.mediaItem,
-                            sampledFrameCount: 1
-                        )
-                    }
                     await MainActor.run {
                         PersonLibraryEngine.shared.notifyIndexingProgressDidChange()
                     }
@@ -731,8 +901,17 @@ final class PersonLibraryEngine {
                         PersonLibraryEngine.shared.notifyIndexingProgressDidChange()
                     }
                 }
+            } else if job.workKind == .recognitionFromCache {
+                await pipeline.processRecognitionFromCache(mediaItem: job.mediaItem)
+                await MainActor.run {
+                    PersonLibraryEngine.shared.notifyIndexingProgressDidChange()
+                }
             } else {
-                await pipeline.process(mediaItem: job.mediaItem, timestamps: job.timestamps)
+                await pipeline.process(
+                    mediaItem: job.mediaItem,
+                    timestamps: job.timestamps,
+                    workKind: job.workKind
+                )
                 await MainActor.run {
                     PersonLibraryEngine.shared.notifyIndexingProgressDidChange()
                 }
@@ -746,7 +925,22 @@ final class PersonLibraryEngine {
         cgImage: CGImage
     ) async {
         guard PersonLibraryPreferences.isEnabled else { return }
-        guard !store.isMediaIndexed(mediaItem.id) else { return }
+        guard !store.isMediaProcessingComplete(mediaItem.id) else { return }
+
+        if PersonLibraryPreferences.portraitCachingEnabled,
+           store.isPortraitCached(mediaItem.id),
+           PersonLibraryPreferences.faceRecognitionEnabled,
+           !store.isMediaIndexed(mediaItem.id) {
+            let job = PersonLibraryIndexingQueue.Job(
+                mediaItem: mediaItem,
+                timestamps: [],
+                priority: .playback,
+                workKind: .recognitionFromCache
+            )
+            await indexingQueue.enqueue(job)
+            await drainIndexingQueueIfNeeded()
+            return
+        }
 
         var job = PersonLibraryIndexingQueue.Job(
             mediaItem: mediaItem,
@@ -761,8 +955,8 @@ final class PersonLibraryEngine {
     func attachPlayback(player: AVPlayer, mediaItem: MediaItem) {
         guard PersonLibraryPreferences.isEnabled else { return }
         Task {
-            await ensureAvatarDuringPlayback(for: mediaItem)
             await indexingQueue.setPlaybackActive(true)
+            await ensureAvatarDuringPlayback(for: mediaItem)
         }
         samplingCoordinator.attach(player: player, mediaItem: mediaItem)
     }
@@ -776,13 +970,20 @@ final class PersonLibraryEngine {
             return
         }
 
-        let needsReset = store.isMediaIndexed(mediaItem.id)
+        let needsReset = store.isMediaProcessingComplete(mediaItem.id)
             || store.hasMissingPortraitFiles(for: mediaItem.id)
+            || store.hasMissingPortraitCacheFiles(for: mediaItem.id)
 
         if needsReset {
             guard markPlaybackAvatarRebuildAttempt(for: mediaItem.id) else { return }
             try? store.resetMediaItemForReindexing(mediaItem.id)
-            pipeline.clearFallbackTracking(for: mediaItem.id)
+            pipeline.clearSessionTracking(for: mediaItem.id)
+        }
+
+        // 阶段一未缓存：只靠播放采样（Vision + 裁切），不在播放页再跑后台 6 帧扫。
+        if PersonLibraryPreferences.portraitCachingEnabled,
+           !store.isPortraitCached(mediaItem.id) {
+            return
         }
 
         backgroundIndexer.enqueue(items: [mediaItem])
@@ -823,13 +1024,15 @@ final class PersonLibraryEngine {
         playbackRebuildLock.unlock()
         catalogItemIDs = items.map(\.id)
         backgroundIndexer.enqueue(items: items)
+        backgroundIndexer.enqueueRecognitionBackfill(items: items)
         PersonLibraryBackgroundTask.scheduleIfNeeded()
         notifyIndexingProgressDidChange()
     }
 
     func runBackgroundProcessingTask() async {
-        guard PersonLibraryPreferences.isEnabled,
-              PersonLibraryPreferences.backgroundIndexingEnabled else { return }
+        guard PersonLibraryPreferences.isEnabled else { return }
+        guard PersonLibraryPreferences.backgroundIndexingEnabled
+            || PersonLibraryPreferences.faceRecognitionEnabled else { return }
         await drainIndexingQueueIfNeeded()
     }
 
@@ -840,10 +1043,21 @@ final class PersonLibraryEngine {
             #if INSPIRE_FACE_LINKED
             InspireFaceEmbeddingEngine.shared.releaseResourcesIfNeeded()
             #endif
-        } else if PersonLibraryPreferences.backgroundIndexingEnabled {
-            Task { await drainIndexingQueueIfNeeded() }
         } else {
-            backgroundIndexer.cancelPending()
+            if PersonLibraryPreferences.backgroundIndexingEnabled {
+                backgroundIndexer.enqueue(items: catalogItemIDs.compactMap { id in
+                    ContentCatalog.shared.playlist.items.first { $0.id == id }
+                })
+            } else {
+                backgroundIndexer.cancelPending()
+            }
+            if PersonLibraryPreferences.faceRecognitionEnabled {
+                backgroundIndexer.enqueueRecognitionBackfill(
+                    items: ContentCatalog.shared.playlist.items.filter {
+                        catalogItemIDs.contains($0.id)
+                    }
+                )
+            }
         }
     }
 }

@@ -1,5 +1,6 @@
 import AVFoundation
 import Combine
+import SwiftUI
 import UIKit
 
 enum FavoriteButtonMode {
@@ -50,10 +51,6 @@ final class FeedViewController: UIViewController {
         metadataProvider: metadataProvider
     )
     private let personStore = PersonLibraryStore.shared
-    private lazy var proposedPersonAvatarStack: PersonAvatarStackView = {
-        let view = PersonAvatarStackView(layout: .proposedTopRow, style: .proposed)
-        return view
-    }()
     private lazy var confirmedPersonAvatarStack: PersonAvatarStackView = {
         let view = PersonAvatarStackView(layout: .confirmedBesideFavorite, style: .confirmed)
         return view
@@ -62,12 +59,15 @@ final class FeedViewController: UIViewController {
     private var cancellables = Set<AnyCancellable>()
     private var coverLoadTasks: [Int: Task<Void, Never>] = [:]
     private var focusedItemID: String?
+    private var pendingPersonFilterSeekTimestamp: TimeInterval?
     private var personAvatarRefreshToken = UUID()
     private var currentPersonEntries: [(id: UUID, image: UIImage?, name: String)] = []
     private var danmakuSessionKey: String?
     private var danmakuStreamContext: PersonDanmakuContext?
     private var danmakuAvatarImage: UIImage?
     private var isFocusedVideoPlaying = false
+    private var mountedPlayerIndex: Int?
+    private var pendingPlayerMountIndex: Int?
 
     private lazy var personFilterBanner: UIVisualEffectView = {
         let effect = UIBlurEffect(style: .systemThinMaterialDark)
@@ -142,6 +142,7 @@ final class FeedViewController: UIViewController {
         collectionView.contentInsetAdjustmentBehavior = .never
         collectionView.dataSource = self
         collectionView.delegate = self
+        collectionView.prefetchDataSource = self
         collectionView.register(FeedCell.self, forCellWithReuseIdentifier: FeedCell.reuseIdentifier)
         collectionView.translatesAutoresizingMaskIntoConstraints = false
         return collectionView
@@ -191,7 +192,6 @@ final class FeedViewController: UIViewController {
         edgesForExtendedLayout = [.top, .bottom]
 
         view.addSubview(collectionView)
-        view.addSubview(playerHost)
         view.addSubview(contentSafetyOverlay)
         view.addSubview(visionLabOverlay)
         view.addSubview(visionLabHUD)
@@ -203,7 +203,6 @@ final class FeedViewController: UIViewController {
             view.addSubview(favoriteButton)
             view.addSubview(deleteButton)
         }
-        view.addSubview(proposedPersonAvatarStack)
         view.addSubview(confirmedPersonAvatarStack)
         view.addSubview(personFilterBanner)
         personFilterBanner.contentView.addSubview(personFilterLabel)
@@ -216,40 +215,35 @@ final class FeedViewController: UIViewController {
             collectionView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             collectionView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
 
-            playerHost.topAnchor.constraint(equalTo: view.topAnchor),
-            playerHost.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            playerHost.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            playerHost.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            contentSafetyOverlay.topAnchor.constraint(equalTo: view.topAnchor),
+            contentSafetyOverlay.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            contentSafetyOverlay.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            contentSafetyOverlay.bottomAnchor.constraint(equalTo: view.bottomAnchor),
 
-            contentSafetyOverlay.topAnchor.constraint(equalTo: playerHost.topAnchor),
-            contentSafetyOverlay.leadingAnchor.constraint(equalTo: playerHost.leadingAnchor),
-            contentSafetyOverlay.trailingAnchor.constraint(equalTo: playerHost.trailingAnchor),
-            contentSafetyOverlay.bottomAnchor.constraint(equalTo: playerHost.bottomAnchor),
-
-            visionLabOverlay.topAnchor.constraint(equalTo: playerHost.topAnchor),
-            visionLabOverlay.leadingAnchor.constraint(equalTo: playerHost.leadingAnchor),
-            visionLabOverlay.trailingAnchor.constraint(equalTo: playerHost.trailingAnchor),
-            visionLabOverlay.bottomAnchor.constraint(equalTo: playerHost.bottomAnchor),
+            visionLabOverlay.topAnchor.constraint(equalTo: view.topAnchor),
+            visionLabOverlay.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            visionLabOverlay.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            visionLabOverlay.bottomAnchor.constraint(equalTo: view.bottomAnchor),
 
             visionLabHUD.topAnchor.constraint(equalTo: view.topAnchor),
             visionLabHUD.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             visionLabHUD.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             visionLabHUD.bottomAnchor.constraint(equalTo: view.bottomAnchor),
 
-            audioReactiveOverlay.topAnchor.constraint(equalTo: playerHost.topAnchor),
-            audioReactiveOverlay.leadingAnchor.constraint(equalTo: playerHost.leadingAnchor),
-            audioReactiveOverlay.trailingAnchor.constraint(equalTo: playerHost.trailingAnchor),
-            audioReactiveOverlay.bottomAnchor.constraint(equalTo: playerHost.bottomAnchor),
+            audioReactiveOverlay.topAnchor.constraint(equalTo: view.topAnchor),
+            audioReactiveOverlay.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            audioReactiveOverlay.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            audioReactiveOverlay.bottomAnchor.constraint(equalTo: view.bottomAnchor),
 
-            danmakuOverlay.topAnchor.constraint(equalTo: playerHost.topAnchor),
-            danmakuOverlay.leadingAnchor.constraint(equalTo: playerHost.leadingAnchor),
-            danmakuOverlay.trailingAnchor.constraint(equalTo: playerHost.trailingAnchor),
-            danmakuOverlay.bottomAnchor.constraint(equalTo: playerHost.bottomAnchor),
+            danmakuOverlay.topAnchor.constraint(equalTo: view.topAnchor),
+            danmakuOverlay.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            danmakuOverlay.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            danmakuOverlay.bottomAnchor.constraint(equalTo: view.bottomAnchor),
 
-            rhythmTapOverlay.topAnchor.constraint(equalTo: playerHost.topAnchor),
-            rhythmTapOverlay.leadingAnchor.constraint(equalTo: playerHost.leadingAnchor),
-            rhythmTapOverlay.trailingAnchor.constraint(equalTo: playerHost.trailingAnchor),
-            rhythmTapOverlay.bottomAnchor.constraint(equalTo: playerHost.bottomAnchor),
+            rhythmTapOverlay.topAnchor.constraint(equalTo: view.topAnchor),
+            rhythmTapOverlay.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            rhythmTapOverlay.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            rhythmTapOverlay.bottomAnchor.constraint(equalTo: view.bottomAnchor),
 
             emptyLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             emptyLabel.centerYAnchor.constraint(equalTo: view.centerYAnchor),
@@ -276,11 +270,7 @@ final class FeedViewController: UIViewController {
         }
 
         NSLayoutConstraint.activate([
-            proposedPersonAvatarStack.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
-            proposedPersonAvatarStack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
-            proposedPersonAvatarStack.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -16),
-
-            personFilterBanner.topAnchor.constraint(equalTo: proposedPersonAvatarStack.bottomAnchor, constant: 8),
+            personFilterBanner.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
             personFilterBanner.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
             personFilterBanner.trailingAnchor.constraint(lessThanOrEqualTo: confirmedPersonAvatarStack.leadingAnchor, constant: -12),
 
@@ -296,9 +286,6 @@ final class FeedViewController: UIViewController {
             highlightExcerptButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -20),
         ])
 
-        proposedPersonAvatarStack.onPersonTapped = { [weak self] personID in
-            self?.presentPersonAction(for: personID)
-        }
         confirmedPersonAvatarStack.onPersonTapped = { [weak self] personID in
             self?.presentPersonAction(for: personID)
         }
@@ -356,6 +343,7 @@ final class FeedViewController: UIViewController {
         }
         viewModel.setFeedVisible(false)
         playbackCoordinator.isFeedVisible = false
+        unmountPlayerHost()
         playbackCoordinator.suspend(showCoverAt: focusController.focusedIndex)
     }
 
@@ -387,7 +375,6 @@ final class FeedViewController: UIViewController {
         view.bringSubviewToFront(danmakuOverlay)
         view.bringSubviewToFront(rhythmTapOverlay)
         view.bringSubviewToFront(highlightExcerptButton)
-        view.bringSubviewToFront(proposedPersonAvatarStack)
         view.bringSubviewToFront(confirmedPersonAvatarStack)
         view.bringSubviewToFront(personFilterBanner)
         if showsFavoriteButton {
@@ -496,46 +483,53 @@ final class FeedViewController: UIViewController {
     }
 
     private func presentPersonAction(for personID: UUID) {
-        guard let entry = currentPersonEntries.first(where: { $0.id == personID }) else { return }
-        let index = focusController.focusedIndex
-        guard viewModel.items.indices.contains(index) else { return }
-        let mediaItem = viewModel.items[index]
+        guard currentPersonEntries.contains(where: { $0.id == personID }) else { return }
 
-        let alert = UIAlertController(title: entry.name, message: nil, preferredStyle: .actionSheet)
-        alert.addAction(UIAlertAction(title: "跳到出镜时刻", style: .default) { [weak self] _ in
-            self?.seekToPersonAppearance(personID: personID, mediaItemID: mediaItem.id)
-        })
-        alert.addAction(UIAlertAction(title: "只看 TA 的视频", style: .default) { _ in
-            PersonFeedFilter.shared.apply(personID: personID, personName: entry.name)
-        })
-        alert.addAction(UIAlertAction(title: "取消", style: .cancel))
-        if let popover = alert.popoverPresentationController {
-            let sourceView = confirmedPersonAvatarStack.configuredPersonIDs.contains(personID)
-                ? confirmedPersonAvatarStack
-                : proposedPersonAvatarStack
-            popover.sourceView = sourceView
-            popover.sourceRect = sourceView.bounds
-        }
-        present(alert, animated: true)
+        let sheet = PersonFeedProfileSheet(
+            personID: personID,
+            onPlayVideo: { [weak self] mediaItemID in
+                self?.dismiss(animated: true) {
+                    self?.startPersonFilteredPlayback(personID: personID, mediaItemID: mediaItemID)
+                }
+            },
+            onCorrectionComplete: { [weak self] in
+                self?.refreshPersonAvatars()
+            },
+            onPersonRemoved: { [weak self] in
+                self?.dismiss(animated: true) {
+                    self?.refreshPersonAvatars()
+                }
+            }
+        )
+        let hosting = UIHostingController(rootView: sheet)
+        hosting.modalPresentationStyle = .pageSheet
+        present(hosting, animated: true)
     }
 
-    private func seekToPersonAppearance(personID: UUID, mediaItemID: String) {
-        guard let timestamp = try? personStore.bestTimestamp(forPersonID: personID, mediaItemID: mediaItemID) else {
-            return
+    private func startPersonFilteredPlayback(personID: UUID, mediaItemID: String) {
+        let personName: String
+        if let person = try? personStore.allPersons().first(where: { $0.id == personID }) {
+            personName = personStore.displayName(for: person)
+        } else {
+            personName = "TA"
         }
-        playbackCoordinator.seekCurrentVideo(to: timestamp)
+        let seekTimestamp = try? personStore.bestTimestamp(forPersonID: personID, mediaItemID: mediaItemID)
+        PersonFeedFilter.shared.apply(
+            personID: personID,
+            personName: personName,
+            startAt: mediaItemID,
+            seekTo: seekTimestamp
+        )
     }
 
     private func refreshPersonAvatars(for index: Int? = nil) {
         guard PersonLibraryPreferences.isEnabled, !viewModel.isEmpty else {
-            proposedPersonAvatarStack.isHidden = true
             confirmedPersonAvatarStack.isHidden = true
             return
         }
 
         let targetIndex = index ?? focusController.focusedIndex
         guard viewModel.items.indices.contains(targetIndex) else {
-            proposedPersonAvatarStack.isHidden = true
             confirmedPersonAvatarStack.isHidden = true
             return
         }
@@ -546,15 +540,14 @@ final class FeedViewController: UIViewController {
 
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self else { return }
-            let groups: PersonLibraryStore.FeedPersonAvatarGroups
+            let entries: [PersonLibraryStore.FeedPersonAvatarEntry]
             do {
-                groups = try self.personStore.feedPersonAvatarGroups(for: mediaItem.id)
+                entries = try self.personStore.feedPersonAvatarEntries(for: mediaItem.id)
             } catch {
-                groups = PersonLibraryStore.FeedPersonAvatarGroups(proposed: [], confirmed: [])
+                entries = []
             }
 
-            let proposedEntries = groups.proposed.map { ($0.id, $0.image, $0.name) }
-            let confirmedEntries = groups.confirmed.map { ($0.id, $0.image, $0.name) }
+            let avatarEntries = entries.map { ($0.id, $0.image, $0.name) }
 
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.personAvatarRefreshToken == token else { return }
@@ -562,9 +555,8 @@ final class FeedViewController: UIViewController {
                       self.viewModel.items[self.focusController.focusedIndex].id == mediaItem.id else {
                     return
                 }
-                self.currentPersonEntries = proposedEntries + confirmedEntries
-                self.proposedPersonAvatarStack.configure(with: proposedEntries)
-                self.confirmedPersonAvatarStack.configure(with: confirmedEntries)
+                self.currentPersonEntries = avatarEntries
+                self.confirmedPersonAvatarStack.configure(with: avatarEntries)
                 if self.isFocusedVideoPlaying {
                     self.startPersonDanmakuStream(for: mediaItem)
                 }
@@ -601,14 +593,13 @@ final class FeedViewController: UIViewController {
         if let cached = currentPersonEntries.first(where: { $0.image != nil }) {
             return DanmakuSubject(id: cached.id, name: cached.name)
         }
-        guard let groups = try? personStore.feedPersonAvatarGroups(for: mediaItemID) else {
+        guard let entries = try? personStore.feedPersonAvatarEntries(for: mediaItemID) else {
             return nil
         }
-        let all = groups.confirmed + groups.proposed
-        if let entry = all.first(where: { $0.image != nil }) {
+        if let entry = entries.first(where: { $0.image != nil }) {
             return DanmakuSubject(id: entry.id, name: entry.name)
         }
-        if let entry = all.first {
+        if let entry = entries.first {
             return DanmakuSubject(id: entry.id, name: entry.name)
         }
         return nil
@@ -648,7 +639,7 @@ final class FeedViewController: UIViewController {
             return cached
         }
         if let person {
-            return personStore.portraitImage(for: person, mediaItemID: mediaItemID)
+            return personStore.feedPortraitImage(for: person)
         }
         return nil
     }
@@ -733,14 +724,19 @@ final class FeedViewController: UIViewController {
 
     private func applyItemsToUI(resetToStart: Bool) {
         let wasEmpty = viewModel.isEmpty || collectionView.numberOfItems(inSection: 0) == 0
-        let anchorID = focusedItemID
+        let pendingFocus = PersonFeedFilter.shared.consumePendingPlaybackFocus()
+        let anchorID = pendingFocus.mediaItemID
+            ?? focusedItemID
             ?? PlaybackCacheStore.shared.restoreSessionAnchorID()
             ?? currentFocusedItemID()
+        let pendingSeekTimestamp = pendingFocus.seekTimestamp
+        pendingPersonFilterSeekTimestamp = pendingSeekTimestamp
         let previousIndex = focusController.focusedIndex
 
         updateEmptyState()
         updatePersonFilterBanner()
         cancelAllCoverLoads()
+        unmountPlayerHost()
         playerHost.detach(clearCover: true)
         stopPersonDanmaku()
         isFocusedVideoPlaying = false
@@ -772,20 +768,19 @@ final class FeedViewController: UIViewController {
             guard let self else { return }
             self.reloadCoversForVisibleCells()
             self.focusController.commitFocus(from: self.collectionView, force: true)
+            self.applyPendingPersonFilterSeekIfNeeded()
         }
     }
 
     private func updateEmptyState() {
         emptyLabel.isHidden = !viewModel.isEmpty
         collectionView.isHidden = viewModel.isEmpty
-        playerHost.isHidden = viewModel.isEmpty
         highlightExcerptButton.isHidden = viewModel.isEmpty
         if showsFavoriteButton {
             favoriteButton.isHidden = viewModel.isEmpty
             deleteButton.isHidden = viewModel.isEmpty
         }
         if viewModel.isEmpty || !PersonLibraryPreferences.isEnabled {
-            proposedPersonAvatarStack.isHidden = true
             confirmedPersonAvatarStack.isHidden = true
         }
     }
@@ -800,6 +795,15 @@ final class FeedViewController: UIViewController {
         guard viewModel.items.indices.contains(index) else { return }
         playbackCoordinator.activate(focusIndex: index)
         updateFavoriteButton(for: index)
+        DispatchQueue.main.async { [weak self] in
+            self?.applyPendingPersonFilterSeekIfNeeded()
+        }
+    }
+
+    private func applyPendingPersonFilterSeekIfNeeded() {
+        guard let timestamp = pendingPersonFilterSeekTimestamp else { return }
+        pendingPersonFilterSeekTimestamp = nil
+        playbackCoordinator.seekCurrentVideo(to: timestamp)
     }
 
     private func currentFocusedItemID() -> String? {
@@ -936,6 +940,36 @@ final class FeedViewController: UIViewController {
         return collectionView.cellForItem(at: IndexPath(item: index, section: 0)) as? FeedCell
     }
 
+    private func mountPlayerHost(at index: Int) {
+        guard viewModel.items.indices.contains(index) else { return }
+        collectionView.layoutIfNeeded()
+
+        guard let cell = cell(at: index) else {
+            pendingPlayerMountIndex = index
+            return
+        }
+
+        pendingPlayerMountIndex = nil
+        if mountedPlayerIndex == index, playerHost.superview === cell.playerSlotView {
+            return
+        }
+
+        cell.showCover()
+        cell.mountPlayerHost(playerHost)
+        mountedPlayerIndex = index
+    }
+
+    private func unmountPlayerHost() {
+        playerHost.removeFromSuperview()
+        mountedPlayerIndex = nil
+        pendingPlayerMountIndex = nil
+    }
+
+    private func showCoverOnPreviousCell(before index: Int) {
+        guard let mounted = mountedPlayerIndex, mounted != index else { return }
+        cell(at: mounted)?.showCover()
+    }
+
     private func applyDisplayLayout(at index: Int, reloadCover: Bool) {
         guard viewModel.items.indices.contains(index) else { return }
         let metadata = metadataProvider.metadata(for: viewModel.items[index])
@@ -1003,6 +1037,10 @@ extension FeedViewController: UICollectionViewDataSource, UICollectionViewDelega
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        if let pending = pendingPlayerMountIndex {
+            mountPlayerHost(at: pending)
+        }
+
         guard scrollView.isDragging || scrollView.isDecelerating else { return }
 
         let prewarmIndex = focusController.settledIndex(for: scrollView)
@@ -1031,6 +1069,10 @@ extension FeedViewController: UICollectionViewDataSource, UICollectionViewDelega
     func collectionView(_ collectionView: UICollectionView, willDisplay cell: UICollectionViewCell, forItemAt indexPath: IndexPath) {
         guard let feedCell = cell as? FeedCell else { return }
 
+        if pendingPlayerMountIndex == indexPath.item {
+            mountPlayerHost(at: indexPath.item)
+        }
+
         let size = thumbnailSize()
         if size.width > 0, size.height > 0 {
             thumbnailPipeline.prefetch(
@@ -1044,8 +1086,27 @@ extension FeedViewController: UICollectionViewDataSource, UICollectionViewDelega
     }
 }
 
+extension FeedViewController: UICollectionViewDataSourcePrefetching {
+    func collectionView(_ collectionView: UICollectionView, prefetchItemsAt indexPaths: [IndexPath]) {
+        let size = thumbnailSize()
+        guard size.width > 0, size.height > 0 else { return }
+
+        let indices = indexPaths.map(\.item)
+        thumbnailPipeline.prefetch(
+            items: viewModel.items,
+            indices: indices,
+            size: size,
+            metadataProvider: metadataProvider
+        )
+    }
+}
+
 extension FeedViewController: FocusIndexControllerDelegate {
     func focusIndexController(_ controller: FocusIndexController, didFocusOn index: Int) {
+        showCoverOnPreviousCell(before: index)
+        cell(at: index)?.showCover()
+        mountPlayerHost(at: index)
+
         rememberFocusedItem(at: index)
         updateFavoriteButton(for: index)
         stopPersonDanmaku()
@@ -1061,6 +1122,10 @@ extension FeedViewController: FocusIndexControllerDelegate {
 }
 
 extension FeedViewController: FeedPlaybackCoordinatorDelegate {
+    func playbackCoordinator(_ coordinator: FeedPlaybackCoordinator, mountPlayerHostAt index: Int) {
+        mountPlayerHost(at: index)
+    }
+
     func playbackCoordinator(_ coordinator: FeedPlaybackCoordinator, applyDisplayLayoutAt index: Int, reloadCover: Bool) {
         applyDisplayLayout(at: index, reloadCover: reloadCover)
     }

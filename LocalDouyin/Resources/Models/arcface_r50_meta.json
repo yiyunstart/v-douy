@@ -1,0 +1,10 @@
+{
+  "inputWidth": 112,
+  "inputHeight": 112,
+  "mean": 127.5,
+  "std": 127.5,
+  "embeddingDimension": 512,
+  "schemaVersion": 4,
+  "sourceOnnx": "buffalo_l/w600k_r50.onnx",
+  "backbone": "ResNet50@WebFace600K"
+}

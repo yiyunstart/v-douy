@@ -38,6 +38,17 @@ final class InspireFaceEmbeddingEngine {
         #endif
     }
 
+    /// 仅用于 chip 批量 re-embed；正常 ingest 应走 `generateEmbedding(from:faceBoundingBox:)`。
+    func generateEmbedding(fromAligned aligned: CGImage) throws -> Data {
+        #if INSPIRE_FACE_LINKED
+        return try queue.sync {
+            try generateEmbeddingFromAlignedLocked(aligned)
+        }
+        #else
+        throw FaceEmbeddingService.EmbeddingError.requestFailed("InspireFace 仅支持真机")
+        #endif
+    }
+
     func generateEmbedding(
         from cgImage: CGImage,
         faceBoundingBox: NormalizedRect,
@@ -83,6 +94,7 @@ final class InspireFaceEmbeddingEngine {
         }
 
         _ = HFSetAppleCoreMLInferenceMode(HF_APPLE_COREML_INFERENCE_MODE_ANE)
+        _ = HFSetImageProcessAlignedWidth(Int32(FaceEmbeddingSchema.arcFaceInputSize))
 
         var length = Int32(0)
         if HFGetFeatureLength(&length) == HSUCCEED, length > 0 {
@@ -128,27 +140,73 @@ final class InspireFaceEmbeddingEngine {
             throw FaceEmbeddingService.EmbeddingError.requestFailed("InspireFace 未初始化")
         }
 
-        guard let crop = FaceEmbeddingService.cropForArcFaceInput(
-            cgImage: cgImage,
-            boundingBox: faceBoundingBox
+        let targetBox = Self.pixelRect(
+            from: faceBoundingBox,
+            width: cgImage.width,
+            height: cgImage.height
+        )
+
+        do {
+            return try extractEmbeddingViaFaceTrack(
+                session: session,
+                from: cgImage,
+                targetBox: targetBox
+            )
+        } catch {
+            guard let crop = FaceEmbeddingService.cropForInspireFaceTrack(
+                cgImage: cgImage,
+                boundingBox: faceBoundingBox
+            ) else {
+                throw FaceEmbeddingService.EmbeddingError.cropFailed
+            }
+            let side = FaceEmbeddingSchema.inspireFaceTrackInputSide
+            return try extractEmbeddingViaFaceTrack(
+                session: session,
+                from: crop,
+                targetBox: CGRect(x: 0, y: 0, width: side, height: side)
+            )
+        }
+    }
+
+    /// 磁盘上的 112 chip 无原图时，放大到 track 尺寸再提取（re-embed 专用）。
+    private func generateEmbeddingFromAlignedLocked(_ aligned: CGImage) throws -> Data {
+        guard ensureInitializedLocked(), let session else {
+            throw FaceEmbeddingService.EmbeddingError.requestFailed("InspireFace 未初始化")
+        }
+
+        let side = FaceEmbeddingSchema.inspireFaceTrackInputSide
+        guard let inputImage = FaceEmbeddingService.cropForInspireFaceTrack(
+            cgImage: aligned,
+            boundingBox: NormalizedRect(x: 0, y: 0, width: 1, height: 1)
         ) else {
             throw FaceEmbeddingService.EmbeddingError.cropFailed
         }
 
-        let width = crop.width
-        let height = crop.height
+        return try extractEmbeddingViaFaceTrack(
+            session: session,
+            from: inputImage,
+            targetBox: CGRect(x: 0, y: 0, width: side, height: side)
+        )
+    }
+
+    private func extractEmbeddingViaFaceTrack(
+        session: HFSession,
+        from cgImage: CGImage,
+        targetBox: CGRect
+    ) throws -> Data {
+        let width = cgImage.width
+        let height = cgImage.height
         guard width > 0, height > 0 else {
             throw FaceEmbeddingService.EmbeddingError.cropFailed
         }
 
-        var bgrData = Self.makeBGRBuffer(from: crop)
+        var bgrData = Self.makeBGRBuffer(from: cgImage)
         guard bgrData != nil else {
             throw FaceEmbeddingService.EmbeddingError.cropFailed
         }
 
         var imageData = HFImageData()
         var stream: HFImageStream?
-        let targetBox = CGRect(x: 0, y: 0, width: width, height: height)
 
         return try bgrData!.withUnsafeMutableBytes { rawBuffer in
             guard let base = rawBuffer.baseAddress?.assumingMemoryBound(to: UInt8.self) else {
@@ -170,6 +228,7 @@ final class InspireFaceEmbeddingEngine {
             guard HFExecuteFaceTrack(session, stream, &results) == HSUCCEED else {
                 throw FaceEmbeddingService.EmbeddingError.requestFailed("InspireFace 人脸检测失败")
             }
+
             let count = Int(results.detectedNum)
             guard count > 0,
                   let rects = results.rects,
@@ -180,20 +239,22 @@ final class InspireFaceEmbeddingEngine {
             let index = Self.bestFaceIndex(
                 count: count,
                 rects: rects,
+                confidences: results.detConfidence,
                 target: targetBox
             )
             guard index >= 0, index < count else {
                 throw FaceEmbeddingService.EmbeddingError.requestFailed("InspireFace 未匹配到目标人脸")
             }
 
-            var token = tokens[index]
             let outputLength = max(featureLength, 512)
             var floats = [Float](repeating: 0, count: outputLength)
             var extractResult: HResult = HResult(HERR_UNKNOWN)
+            var token = tokens[index]
             floats.withUnsafeMutableBufferPointer { buffer in
-                guard let base = buffer.baseAddress else { return }
-                extractResult = HFFaceFeatureExtractCpy(session, stream, token, base)
+                guard let featureBase = buffer.baseAddress else { return }
+                extractResult = HFFaceFeatureExtractCpy(session, stream, token, featureBase)
             }
+
             guard extractResult == HSUCCEED else {
                 throw FaceEmbeddingService.EmbeddingError.requestFailed("InspireFace 特征提取失败")
             }
@@ -204,10 +265,6 @@ final class InspireFaceEmbeddingEngine {
             }
             return normalized
         }
-    }
-
-    private static func bundledResourcePath() -> String? {
-        FaceModelBundle.inspireFaceResourcePath()
     }
 
     private static func pixelRect(from box: NormalizedRect, width: Int, height: Int) -> CGRect {
@@ -221,9 +278,14 @@ final class InspireFaceEmbeddingEngine {
         )
     }
 
-    private static func bestFaceIndex(count: Int, rects: UnsafePointer<HFaceRect>, target: CGRect) -> Int {
+    private static func bestFaceIndex(
+        count: Int,
+        rects: UnsafePointer<HFaceRect>,
+        confidences: UnsafeMutablePointer<Float>?,
+        target: CGRect
+    ) -> Int {
         var bestIndex = -1
-        var bestIoU: CGFloat = 0
+        var bestScore: CGFloat = 0
         for index in 0..<count {
             let rect = rects[index]
             let candidate = CGRect(
@@ -233,12 +295,15 @@ final class InspireFaceEmbeddingEngine {
                 height: CGFloat(rect.height)
             )
             let iou = intersectionOverUnion(candidate, target)
-            if iou > bestIoU {
-                bestIoU = iou
+            let confidence = confidences.map { CGFloat($0[index]) } ?? 1
+            let score = iou * 0.7 + min(1, confidence) * 0.3
+            if score > bestScore {
+                bestScore = score
                 bestIndex = index
             }
         }
-        return bestIoU > 0.1 ? bestIndex : -1
+        if bestScore > 0.05 { return bestIndex }
+        return count == 1 ? 0 : -1
     }
 
     private static func intersectionOverUnion(_ a: CGRect, _ b: CGRect) -> CGFloat {
@@ -250,8 +315,11 @@ final class InspireFaceEmbeddingEngine {
         return interArea / unionArea
     }
 
+    private static func bundledResourcePath() -> String? {
+        FaceModelBundle.inspireFaceResourcePath()
+    }
+
     private static func makeBGRBuffer(from cgImage: CGImage) -> Data? {
-        // Returns owned mutable backing store for HFImageData.
         let width = cgImage.width
         let height = cgImage.height
         let bytesPerRow = width * 4

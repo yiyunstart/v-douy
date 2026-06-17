@@ -5,17 +5,24 @@ struct PersonLibrarySettingsSection: View {
     let catalog: ContentCatalog
 
     @State private var isEnabled = PersonLibraryPreferences.isEnabled
+    @State private var portraitCachingEnabled = PersonLibraryPreferences.portraitCachingEnabled
+    @State private var faceRecognitionEnabled = PersonLibraryPreferences.faceRecognitionEnabled
     @State private var backgroundIndexing = PersonLibraryPreferences.backgroundIndexingEnabled
     @State private var samplingInterval = PersonLibraryPreferences.faceSamplingInterval
-    @State private var showProposedInFeed = PersonLibraryPreferences.showProposedInFeed
     @State private var aiNicknameEnabled = PersonLibraryPreferences.aiNicknameEnabled
     @State private var aiBioEnabled = PersonLibraryPreferences.aiBioEnabled
     @State private var danmakuEnabled = PersonLibraryPreferences.danmakuEnabled
     @State private var embeddingBackend = PersonLibraryPreferences.embeddingBackend
+    @State private var videoIndexingMode = PersonLibraryPreferences.videoIndexingMode
+    @State private var faceDetector = PersonLibraryPreferences.faceDetector
+    @State private var experimentalBuffaloL = PersonLibraryPreferences.experimentalBuffaloLEnabled
+    @State private var experimentalLandmarks = PersonLibraryPreferences.experimentalBuffaloLLandmarksEnabled
+    @State private var experimentalGenderAge = PersonLibraryPreferences.experimentalBuffaloLGenderAgeEnabled
     @State private var indexProgress = PersonLibraryIndexProgress(indexedCount: 0, totalCount: 0, pendingQueueCount: 0)
     @State private var recentFailures = PersonLibraryDiagnostics.recentFailures()
     @State private var showConsent = false
-    @State private var pendingEnable = false
+    @State private var pendingPortraitCaching = false
+    @State private var pendingFaceRecognition = false
     @State private var showDeleteConfirm = false
     @State private var showRebuildConfirm = false
     @State private var pendingBackend: FaceEmbeddingBackend?
@@ -26,12 +33,18 @@ struct PersonLibrarySettingsSection: View {
 
     var body: some View {
         Section {
-            Toggle("启用人脸识别", isOn: enableBinding)
+            Toggle("头像缓存（阶段一）", isOn: portraitCachingBinding)
+            Toggle("人脸识别（阶段二）", isOn: faceRecognitionBinding)
 
             if isEnabled {
                 if indexProgress.totalCount > 0 {
                     VStack(alignment: .leading, spacing: 8) {
-                        ProgressView(value: indexProgress.fractionComplete)
+                        ProgressView(
+                            value: indexProgress.fractionComplete(
+                                portraitStageEnabled: portraitCachingEnabled,
+                                recognitionStageEnabled: faceRecognitionEnabled
+                            )
+                        )
                         Text(indexProgressLabel)
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -52,12 +65,54 @@ struct PersonLibrarySettingsSection: View {
 
                 Picker("人脸 Re-ID", selection: $embeddingBackend) {
                     ForEach(FaceEmbeddingBackend.personLibraryCases) { backend in
-                        Text(backend.displayName).tag(backend)
+                        Text(displayName(for: backend)).tag(backend)
+                    }
+                }
+                .disabled(!faceRecognitionEnabled)
+
+                Picker("视频索引模式", selection: $videoIndexingMode) {
+                    Text("自动").tag(VideoIndexingMode.auto)
+                    Text("多 cast").tag(VideoIndexingMode.cast)
+                    Text("主角 protagonist").tag(VideoIndexingMode.protagonist)
+                }
+
+                Picker("人脸检测", selection: $faceDetector) {
+                    ForEach(FaceDetectorKind.selectableCases, id: \.self) { kind in
+                        Text(kind.displayName).tag(kind)
+                    }
+                }
+
+                if faceDetector == .scrfd, !FaceModelBundle.isSCRFCBundled {
+                    Text("SCRFD-500m 模型未打入安装包，当前回退 Vision。")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
+
+                if faceDetector == .scrfd10g, !FaceModelBundle.isSCRFD10GBundled {
+                    Text("SCRFD-10G 模型未打入安装包，当前回退 SCRFD-500m 或 Vision。")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
+
+                Toggle("实验 · buffalo_l 完整套件", isOn: $experimentalBuffaloL)
+
+                if experimentalBuffaloL {
+                    Toggle("106 点对齐增强", isOn: $experimentalLandmarks)
+                    Toggle("性别 / 年龄估计", isOn: $experimentalGenderAge)
+
+                    if !FaceModelBundle.isBuffaloLExperimentalBundled {
+                        Text("实验模型未完整打入安装包。请运行 scripts/convert_buffalo_l_experimental_models.sh。")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                    } else {
+                        Text("已加载：\(FaceModelBundle.buffaloLExperimentalBundleSummary)。不影响 Re-ID schema。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
                 }
 
                 if !FaceEmbeddingService.isPersonLibraryEmbeddingAvailable {
-                    Text("未加载 ArcFace / InspireFace 模型，人员库无法认人。请确认模型已打入安装包并在真机上验证。")
+                    Text("未加载 ArcFace / InspireFace 模型，人脸识别不可用。头像缓存仍可独立运行。")
                         .font(.caption)
                         .foregroundStyle(.orange)
                 } else if embeddingBackend == .inspireFace, let issue = FaceModelBundle.inspireFaceBundleIssue {
@@ -75,13 +130,21 @@ struct PersonLibrarySettingsSection: View {
                         .foregroundStyle(.orange)
                     #endif
                 } else if embeddingBackend == .arcFace, !FaceModelBundle.isArcFaceBundled {
-                    Text("ArcFace 模型未打入安装包。请运行 scripts/convert_arcface_model.sh 生成到 Resources 后重新编译。")
+                    Text("ArcFace 模型未打入安装包。请运行 scripts/ensure_bundled_models.sh 后重新编译。")
                         .font(.caption)
                         .foregroundStyle(.orange)
                 } else if embeddingBackend == .arcFace, !FaceEmbeddingService.isArcFaceModelAvailable {
                     Text("ArcFace 模型加载失败，请检查安装包内模型或改用 InspireFace。")
                         .font(.caption)
                         .foregroundStyle(.orange)
+                } else if embeddingBackend == .arcFace, FaceModelBundle.isArcFaceR50Bundled {
+                    Text("当前使用 buffalo_l · ResNet50（schema v4）。若自 MBF 升级，请「从 Chip Re-embed」或「重建人脸索引」。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else if embeddingBackend == .arcFace, FaceModelBundle.isArcFaceMBFBundled {
+                    Text("当前使用 buffalo_sc · MobileFaceNet（schema v2）。运行 convert_arcface_r50_model.sh 可升级 R50。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 } else if PersonLibraryPreferences.needsEmbeddingRebuild(
                     resolvedBackend: FaceEmbeddingService.resolvedBackend()
                 ) {
@@ -97,7 +160,6 @@ struct PersonLibrarySettingsSection: View {
                 }
 
                 Toggle("后台全库索引", isOn: $backgroundIndexing)
-                Toggle("Feed 显示待确认人员", isOn: $showProposedInFeed)
                 Toggle("AI 自动生成昵称", isOn: $aiNicknameEnabled)
                 Toggle("AI 自动生成简介", isOn: $aiBioEnabled)
                 Toggle("播放页人物弹幕", isOn: $danmakuEnabled)
@@ -114,6 +176,20 @@ struct PersonLibrarySettingsSection: View {
                     Label("归并灵敏度", systemImage: "slider.horizontal.3")
                 }
 
+                NavigationLink {
+                    PersonLibraryDiagnosticsView()
+                } label: {
+                    Label("诊断与维护", systemImage: "waveform.path.ecg")
+                }
+
+                Button("整理人物") {
+                    _ = try? store.organizePersonGraph()
+                }
+
+                Button("从 Chip Re-embed") {
+                    _ = try? store.reembedFromChips()
+                }
+
                 Button("重建人脸索引") {
                     showRebuildConfirm = true
                 }
@@ -126,20 +202,38 @@ struct PersonLibrarySettingsSection: View {
             Text("人员库")
         } footer: {
             if isEnabled {
+                Text("两阶段流水线：① 抽帧检测并缓存展示头像裁切；② 在已裁头像上做人脸 Re-ID 与跨视频归并。可独立开关。")
                 Text("人脸与头像仅在设备本地处理。充电且息屏时系统可能加速后台补扫。")
                 #if targetEnvironment(simulator)
                 Text("模拟器上 Vision 人脸分析能力有限；若出现「Could not create inference context」，请改用真机验证。")
                 #endif
                 Text("人员库用 ArcFace / InspireFace 提取 512 维人脸身份向量，跨视频归并到同一 Person；不是 Vision FeaturePrint 那种「相似图片分类」。")
-                Text("切换 ArcFace / InspireFace 会清除脸图样本并保留人员名称，随后后台重扫。")
-                Text("每个视频最多抽 9 帧，只保留最清晰 1 张脸图；首视频自动确认，后续视频认出同一人时该 1 张待确认。")
-                Text("播放页默认可展示本视频已识别的人员；关闭「Feed 显示待确认人员」后仅展示已确认脸图。")
+                Text("v2：质量门控 + 裁切头像优先 + 裁切图 Re-ID + track/HDBSCAN + hnsw；无脸不建 Person。")
                 Text("开启「播放页人物弹幕」后，视频播放期间会以出镜者口吻持续发送弹幕；速度与同屏条数随机，最多 5 条。文案可在 PersonDanmakuTemplates.json 中编辑。")
             } else {
-                Text("开启后可自动发现视频中的人物，并在播放页右侧展示头像。")
+                Text("开启「头像缓存」可在播放页展示裁切头像；开启「人脸识别」可跨视频归并到同一人员。")
             }
         }
         .onAppear {
+            portraitCachingEnabled = PersonLibraryPreferences.portraitCachingEnabled
+            faceRecognitionEnabled = PersonLibraryPreferences.faceRecognitionEnabled
+            isEnabled = PersonLibraryPreferences.isEnabled
+            refreshIndexProgress()
+        }
+        .onChange(of: portraitCachingEnabled) { value in
+            PersonLibraryPreferences.portraitCachingEnabled = value
+            isEnabled = PersonLibraryPreferences.isEnabled
+            if value {
+                PersonLibraryEngine.shared.catalogDidReload(items: catalog.playlist.items)
+            }
+            refreshIndexProgress()
+        }
+        .onChange(of: faceRecognitionEnabled) { value in
+            PersonLibraryPreferences.faceRecognitionEnabled = value
+            isEnabled = PersonLibraryPreferences.isEnabled
+            if value {
+                PersonLibraryEngine.shared.catalogDidReload(items: catalog.playlist.items)
+            }
             refreshIndexProgress()
         }
         .onChange(of: samplingInterval) { value in
@@ -150,9 +244,6 @@ struct PersonLibrarySettingsSection: View {
             if value, isEnabled {
                 PersonLibraryEngine.shared.catalogDidReload(items: catalog.playlist.items)
             }
-        }
-        .onChange(of: showProposedInFeed) { value in
-            PersonLibraryPreferences.showProposedInFeed = value
         }
         .onChange(of: aiNicknameEnabled) { value in
             PersonLibraryPreferences.aiNicknameEnabled = value
@@ -166,6 +257,24 @@ struct PersonLibrarySettingsSection: View {
         .onChange(of: embeddingBackend) { value in
             handleEmbeddingBackendChange(value)
         }
+        .onChange(of: videoIndexingMode) { value in
+            PersonLibraryPreferences.videoIndexingMode = value
+        }
+        .onChange(of: faceDetector) { value in
+            PersonLibraryPreferences.faceDetector = value
+        }
+        .onChange(of: experimentalBuffaloL) { value in
+            PersonLibraryPreferences.experimentalBuffaloLEnabled = value
+            if !value, faceDetector == .scrfd10g {
+                faceDetector = .scrfd
+            }
+        }
+        .onChange(of: experimentalLandmarks) { value in
+            PersonLibraryPreferences.experimentalBuffaloLLandmarksEnabled = value
+        }
+        .onChange(of: experimentalGenderAge) { value in
+            PersonLibraryPreferences.experimentalBuffaloLGenderAgeEnabled = value
+        }
         .onReceive(store.storeDidChange) { _ in
             refreshIndexProgress()
         }
@@ -178,15 +287,25 @@ struct PersonLibrarySettingsSection: View {
         .sheet(isPresented: $showConsent) {
             PersonLibraryConsentSheet(
                 onAccept: {
-                    PersonLibraryPreferences.isEnabled = true
-                    isEnabled = true
-                    pendingEnable = false
+                    if pendingPortraitCaching {
+                        portraitCachingEnabled = true
+                        PersonLibraryPreferences.portraitCachingEnabled = true
+                    }
+                    if pendingFaceRecognition {
+                        faceRecognitionEnabled = true
+                        PersonLibraryPreferences.faceRecognitionEnabled = true
+                    }
+                    isEnabled = PersonLibraryPreferences.isEnabled
+                    pendingPortraitCaching = false
+                    pendingFaceRecognition = false
                     PersonLibraryEngine.shared.catalogDidReload(items: catalog.playlist.items)
                     refreshIndexProgress()
                 },
                 onDecline: {
-                    isEnabled = false
-                    pendingEnable = false
+                    if pendingPortraitCaching { portraitCachingEnabled = false }
+                    if pendingFaceRecognition { faceRecognitionEnabled = false }
+                    pendingPortraitCaching = false
+                    pendingFaceRecognition = false
                 }
             )
         }
@@ -236,29 +355,50 @@ struct PersonLibrarySettingsSection: View {
     }
 
     private var indexProgressLabel: String {
-        if indexProgress.pendingQueueCount > 0 {
-            return "已索引 \(indexProgress.indexedCount)/\(indexProgress.totalCount) 个视频 · 队列中 \(indexProgress.pendingQueueCount) 个"
+        var parts: [String] = []
+        if portraitCachingEnabled {
+            parts.append("头像缓存 \(indexProgress.portraitCachedCount)/\(indexProgress.totalCount)")
         }
-        return "已索引 \(indexProgress.indexedCount)/\(indexProgress.totalCount) 个视频（含未检测到人脸的片段）"
+        if faceRecognitionEnabled {
+            parts.append("人脸识别 \(indexProgress.indexedCount)/\(indexProgress.totalCount)")
+        }
+        if parts.isEmpty {
+            parts.append("已处理 \(indexProgress.indexedCount)/\(indexProgress.totalCount)")
+        }
+        var label = parts.joined(separator: " · ")
+        if indexProgress.pendingQueueCount > 0 {
+            label += " · 队列中 \(indexProgress.pendingQueueCount) 个"
+        }
+        return label
     }
 
-    private var enableBinding: Binding<Bool> {
+    private var portraitCachingBinding: Binding<Bool> {
         Binding(
-            get: { isEnabled },
+            get: { portraitCachingEnabled },
             set: { newValue in
-                if newValue {
-                    if !PersonLibraryPreferences.isEnabled {
-                        pendingEnable = true
-                        showConsent = true
-                    } else {
-                        isEnabled = true
-                        PersonLibraryPreferences.isEnabled = true
-                        PersonLibraryEngine.shared.catalogDidReload(items: catalog.playlist.items)
-                        refreshIndexProgress()
-                    }
+                if newValue, !PersonLibraryPreferences.isEnabled {
+                    pendingPortraitCaching = true
+                    showConsent = true
                 } else {
-                    isEnabled = false
-                    PersonLibraryPreferences.isEnabled = false
+                    portraitCachingEnabled = newValue
+                    PersonLibraryPreferences.portraitCachingEnabled = newValue
+                    isEnabled = PersonLibraryPreferences.isEnabled
+                }
+            }
+        )
+    }
+
+    private var faceRecognitionBinding: Binding<Bool> {
+        Binding(
+            get: { faceRecognitionEnabled },
+            set: { newValue in
+                if newValue, !PersonLibraryPreferences.isEnabled {
+                    pendingFaceRecognition = true
+                    showConsent = true
+                } else {
+                    faceRecognitionEnabled = newValue
+                    PersonLibraryPreferences.faceRecognitionEnabled = newValue
+                    isEnabled = PersonLibraryPreferences.isEnabled
                 }
             }
         )
@@ -268,7 +408,7 @@ struct PersonLibrarySettingsSection: View {
         let previous = PersonLibraryPreferences.embeddingBackend
         guard newValue != previous else { return }
 
-        if newValue.schemaVersion != PersonLibraryPreferences.embeddingSchemaVersion {
+        if FaceEmbeddingService.schemaVersion(for: newValue) != PersonLibraryPreferences.embeddingSchemaVersion {
             pendingBackend = newValue
             embeddingBackend = previous
             showBackendChangeConfirm = true
@@ -331,5 +471,12 @@ struct PersonLibrarySettingsSection: View {
                 recentFailures = failures
             }
         }
+    }
+
+    private func displayName(for backend: FaceEmbeddingBackend) -> String {
+        if backend == .arcFace {
+            return FaceEmbeddingService.resolvedArcFaceDisplayName
+        }
+        return backend.displayName
     }
 }

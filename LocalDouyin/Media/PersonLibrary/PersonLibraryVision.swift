@@ -39,7 +39,22 @@ enum PersonLibraryVisionRuntime {
 struct FaceDetectionResult {
     let boundingBox: NormalizedRect
     let captureQuality: Float
-    let observation: VNFaceObservation
+    /// Vision 矩形检测附带 observation；SCRFD 路径为 nil。
+    let observation: VNFaceObservation?
+    /// SCRFD 5 点关键点（像素坐标）；Vision 路径为 nil。
+    let scrfdLandmarks: FaceAlignmentService.LandmarkPoints?
+
+    init(
+        boundingBox: NormalizedRect,
+        captureQuality: Float,
+        observation: VNFaceObservation? = nil,
+        scrfdLandmarks: FaceAlignmentService.LandmarkPoints? = nil
+    ) {
+        self.boundingBox = boundingBox
+        self.captureQuality = captureQuality
+        self.observation = observation
+        self.scrfdLandmarks = scrfdLandmarks
+    }
 }
 
 // MARK: - Face Detection
@@ -56,7 +71,14 @@ enum FaceDetectionService {
 
         return observations.map { observation in
             let box = observation.boundingBox
-            let quality = observation.faceCaptureQuality ?? 0
+            let quality: Float
+            if let captureQuality = observation.faceCaptureQuality {
+                quality = captureQuality
+            } else {
+                // Vision 常不返回 captureQuality（模拟器/部分真机），避免被质量门控整批丢弃。
+                let area = Float(box.width * box.height)
+                quality = min(1, max(0.5, area * 4))
+            }
             return FaceDetectionResult(
                 boundingBox: NormalizedRect(
                     x: box.origin.x,
@@ -65,7 +87,8 @@ enum FaceDetectionService {
                     height: box.size.height
                 ),
                 captureQuality: quality,
-                observation: observation
+                observation: observation,
+                scrfdLandmarks: nil
             )
         }
     }
@@ -119,12 +142,41 @@ enum FaceEmbeddingService {
     }
 
     static var currentSchemaVersion: Int {
-        resolvedBackend().schemaVersion
+        schemaVersion(for: resolvedBackend())
+    }
+
+    static func schemaVersion(for backend: FaceEmbeddingBackend) -> Int {
+        switch backend {
+        case .arcFace:
+            return ArcFaceEmbeddingEngine.shared.embeddingSchemaVersion
+        case .inspireFace:
+            return FaceEmbeddingBackend.inspireFace.schemaVersion
+        case .featurePrint:
+            return FaceEmbeddingBackend.featurePrint.schemaVersion
+        }
+    }
+
+    static var resolvedArcFaceDisplayName: String {
+        ArcFaceEmbeddingEngine.shared.displayName
     }
 
     private static func normalizedPreferredBackend() -> FaceEmbeddingBackend {
         let preferred = PersonLibraryPreferences.embeddingBackend
         return preferred.supportsPersonLibrary ? preferred : .arcFace
+    }
+
+    static func generateEmbedding(fromAligned aligned: CGImage) throws -> Data {
+        guard let backend = resolvedPersonLibraryBackend() else {
+            throw EmbeddingError.requestFailed("人员库需要 ArcFace 或 InspireFace 人脸 Re-ID 模型。")
+        }
+        switch backend {
+        case .arcFace:
+            return try ArcFaceEmbeddingEngine.shared.generateEmbedding(fromAligned: aligned)
+        case .inspireFace:
+            return try InspireFaceEmbeddingEngine.shared.generateEmbedding(fromAligned: aligned)
+        case .featurePrint:
+            throw EmbeddingError.requestFailed("FeaturePrint 不属于人员库。")
+        }
     }
 
     static func generateEmbedding(
@@ -156,9 +208,46 @@ enum FaceEmbeddingService {
         }
     }
 
-    /// ArcFace / InspireFace 无 landmark 对齐时的方形人脸裁剪。
+    /// ArcFace / 无 landmark 时的方形人脸裁剪（112 对齐前）。
     static func cropForArcFaceInput(cgImage: CGImage, boundingBox: NormalizedRect) -> CGImage? {
-        cropSquare(cgImage: cgImage, boundingBox: boundingBox, expansion: 1.25)
+        cropSquare(
+            cgImage: cgImage,
+            boundingBox: boundingBox,
+            expansion: FaceEmbeddingSchema.arcFaceCropExpansion
+        )
+    }
+
+    /// InspireFace：从原图按检测框重裁，缩放到 track 工作尺寸（勿用 112 对齐 chip）。
+    static func cropForInspireFaceTrack(cgImage: CGImage, boundingBox: NormalizedRect) -> CGImage? {
+        guard let cropped = cropSquare(
+            cgImage: cgImage,
+            boundingBox: boundingBox,
+            expansion: FaceEmbeddingSchema.inspireFaceCropExpansion
+        ) else {
+            return nil
+        }
+        return resizeSquareImage(cropped, side: FaceEmbeddingSchema.inspireFaceTrackInputSide)
+    }
+
+    private static func resizeSquareImage(_ image: CGImage, side: Int) -> CGImage? {
+        guard side > 0 else { return nil }
+        guard image.width == side, image.height == side else {
+            guard let context = CGContext(
+                data: nil,
+                width: side,
+                height: side,
+                bitsPerComponent: 8,
+                bytesPerRow: 0,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ) else {
+                return nil
+            }
+            context.interpolationQuality = .high
+            context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
+            return context.makeImage()
+        }
+        return image
     }
 
     private static func cropForEmbedding(cgImage: CGImage, boundingBox: NormalizedRect) -> CGImage? {
@@ -470,7 +559,12 @@ enum VideoFaceFrameExtractor {
         }
     }
 
-    static let backgroundSampleCount = 10
+    static var backgroundSampleCount: Int {
+        if PersonLibraryPreferences.portraitCachingEnabled {
+            return VideoIndexingPolicy.portraitOnlyMaxSampleFramesPerVideo
+        }
+        return VideoIndexingPolicy.maxSampleFramesPerVideo
+    }
 
     static func uniformTimestamps(duration: TimeInterval, count: Int) -> [TimeInterval] {
         guard duration > 0, count > 0 else { return [0] }

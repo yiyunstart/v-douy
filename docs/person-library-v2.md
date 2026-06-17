@@ -8,7 +8,7 @@
 
 v1 现状与问题分析见 [人员库 · 人脸识别与聚类](person-library.md)。
 
-**状态**：设计稿（待实现）。
+**状态**：M1–M6 已落地。**ArcFace R50**（buffalo_l · schema v4）为默认识别骨干；**SCRFD-500m** 为默认增强检测；**buffalo_l 实验套件**（det_10g · 2d106det · genderage）可选开启。**黄金集基线** `PersonLibraryGoldenBaseline.json`（65 对、6 类 category）已随 Resources 打包，诊断页可查看 FAR/FRR 与分类分布。
 
 ---
 
@@ -60,7 +60,10 @@ flowchart TB
     subgraph detect [① 检测层 · 可插拔]
         D1[FaceDetectorProtocol]
         D1 --> VN[Vision 矩形 · 默认]
-        D1 --> SCRFD[SCRFD CoreML · 可选增强]
+        D1 --> SCRFD[SCRFD-500m / 10G CoreML]
+        EXP[buffalo_l 实验 · 可选]
+        EXP --> LM[2d106det 106点对齐]
+        EXP --> GA[genderage 性别年龄]
     end
 
     subgraph quality [② 质量门控]
@@ -71,7 +74,7 @@ flowchart TB
     subgraph embed [③ 表征层]
         AL[Umeyama 5点对齐]
         AL --> CHIP[aligned chip 112×112]
-        CHIP --> ARC[ArcFace CoreML 512d]
+        CHIP --> ARC[ArcFace R50 / MBF CoreML 512d]
     end
 
     subgraph intravideo [④ 视频内身份]
@@ -117,10 +120,10 @@ flowchart TB
 
 | 层级 | 组件 | 职责 |
 |------|------|------|
-| 检测 | `FaceDetectorProtocol` | 统一 bbox + landmark 输出；默认 Vision，可切换 SCRFD |
+| 检测 | `FaceDetectorProtocol` | 统一 bbox + landmark 输出；默认 Vision，可切换 SCRFD-500m / SCRFD-10G（实验） |
 | 质量 | `FaceQualityGate` | 不合格脸 **不进入** embedding |
-| 对齐 | `FaceAlignmentService`（Umeyama） | 成功 → chip；失败 → **丢弃** |
-| 表征 | `FaceEmbeddingService` | ArcFace 512d；Release 固定 buffalo_sc |
+| 对齐 | `FaceAlignmentService`（Umeyama） | 成功 → chip；失败 → **丢弃**；实验模式可用 106 点增强 |
+| 表征 | `FaceEmbeddingService` | ArcFace 512d；**优先 R50**（buffalo_l · schema v4），回退 MBF（buffalo_sc · v2） |
 | 视频内 | `LightFaceTracker` / `VideoFaceClusterer` | 播放 vs 后台双路径 |
 | 主角 | `ProtagonistScorer` | 几何 + 可选音轨 speaking overlap |
 | 召回 | `PersonEmbeddingIndex` | hnswlib；小库 bruteForce |
@@ -137,16 +140,53 @@ flowchart TB
 
 ```swift
 protocol FaceDetectorProtocol {
-    func detect(in cgImage: CGImage) throws -> [FaceDetectionResult]
+    func detectFaces(in cgImage: CGImage) throws -> [FaceDetectionResult]
 }
 ```
 
 | 实现 | 场景 | 说明 |
 |------|------|------|
-| `VisionFaceDetector` | **默认** | `VNDetectFaceRectanglesRequest` + landmarks |
-| `SCRFCFaceDetector` | 可选增强 | SCRFD-500m CoreML；小脸/侧脸召回更好 |
+| `VisionFaceDetector` | **默认** | `VNDetectFaceRectanglesRequest`；landmark 由 `VNDetectFaceLandmarksRequest` 二次检测 |
+| `SCRFDCoreMLFaceDetector` | 可选增强 | 参数化 SCRFD Core ML；**500m**（buffalo_sc）与 **10G**（buffalo_l 实验）共用 `SCRFDPostProcessor` |
+| `SCRFCFaceDetector` | 兼容别名 | 指向 `SCRFDDetectors.scrfd500m` |
 
-设置页：**人脸检测引擎**（Vision / SCRFD），切换不强制重扫；SCRFD 变更 bbox 分布时建议「重建人脸索引」。
+**SCRFD 实现要点**（`Detection/SCRFDCoreMLFaceDetector.swift` + `SCRFDPostProcessor.swift`）：
+
+| 变体 | ONNX 来源 | 包内资源 | 体积（约） |
+|------|-----------|----------|------------|
+| SCRFD-500m | `buffalo_sc/det_500m.onnx` | `SCRFD500m.mlpackage`、`scrfd500m_meta.json` | ~3MB |
+| SCRFD-10G（实验） | `buffalo_l/det_10g.onnx` | `SCRFD10G.mlpackage`、`scrfd10g_meta.json` | ~8MB |
+
+| 项 | 值 |
+|----|-----|
+| 转换脚本 | `scripts/convert_scrfd_model.sh` / `scripts/convert_buffalo_l_experimental_models.sh` |
+| 输入 | 640×640 letterbox；mean=127.5，std=128.0；NCHW RGB |
+| 输出 | 3 尺度（stride 8/16/32）× score/bbox/kps；tensor 名由 meta `scaleOutputs` 驱动 |
+| 对齐 | SCRFD 5 点 → `FaceAlignmentService.landmarks(fromPixelKeypoints:)`，**不依赖** Vision observation |
+| 回退 | 模型未打入或推理失败 → 下一档检测器或 `VisionFaceDetector` |
+
+**buffalo_l 实验套件**（`Media/PersonLibrary/BuffaloL/`）：
+
+| 组件 | 模型 | 作用 |
+|------|------|------|
+| `BuffaloLLandmark106Engine` | `Landmark106.mlpackage`（2d106det） | 106 点 → 提取 5 点对齐；优先于 SCRFD/Vision landmark |
+| `BuffaloLGenderAgeEngine` | `GenderAge.mlpackage` | 对齐后估计性别 / 年龄；写入 `IndexedFaceObservation` 实验字段 |
+| `BuffaloLExperimentalEnricher` | — | 按 `PersonLibraryPreferences` 实验开关编排上述能力 |
+
+实验功能**不改变 embedding schema**；gender/age 不参与 Re-ID。设置页总开关：**「实验 · buffalo_l 完整套件」**。
+
+`FaceDetectionResult` 字段：
+
+| 字段 | Vision | SCRFD |
+|------|--------|-------|
+| `boundingBox` | Vision 归一化坐标 | SCRFD 解码后转 Vision 坐标系 |
+| `captureQuality` | `faceCaptureQuality` | 检测 score（0…1） |
+| `observation` | `VNFaceObservation` | `nil` |
+| `scrfdLandmarks` | `nil` | 像素坐标 5 点 |
+
+设置页：**人脸检测**（Vision / SCRFD-500m / SCRFD-10G 实验）；切换不强制重扫；检测器变更 bbox 分布时建议「重建人脸索引」。开启实验套件后可单独开关 **106 点对齐** 与 **性别/年龄**。
+
+模型准备：`bash scripts/ensure_bundled_models.sh`（含 ArcFace R50/MBF、InspireFace、SCRFD；可选 buffalo_l 实验模型）。
 
 ---
 
@@ -377,12 +417,17 @@ embedding_index/
 
 | 项 | 规格 |
 |----|------|
-| 黄金集 | 50～200 对；同一人 / 不同人 / 侧脸 / 低光 / 双人 / 三人 |
+| 黄金集 | **65 对**（基线 v1）；目标扩展至 50～200 对；覆盖同一人 / 不同人 / 歧义带 / 侧脸-like |
+| 资源 | `LocalDouyin/Resources/PersonLibraryGoldenBaseline.json`（Copy Bundle Resources） |
+| 生成 | `python3 scripts/generate_person_library_golden.py`（512 维合成向量 + category/note） |
+| 字段 | `id`、`category`、`label`（`same` \| `different`）、`note`、`embeddingA/B` |
+| 分类 | `same_easy` / `same_medium` / `same_hard` / `same_profile_like` / `ambiguous_band` / `different_clear` |
 | 指标 | **FAR**、**FRR**、ambiguous 率、每视频平均 Person 数 |
 | CI | `PersonLibraryGoldenTests`；改阈值/模型/对齐 → 对比基线 JSON |
 | 门禁 | FAR、FRR 相对基线回归 ≤ 允许增量（如 +0.5%） |
+| 诊断页 | FAR/FRR/ambiguous、黄金对数、**按 category 分布**（`PersonLibraryDiagnosticsView`） |
 
-TestFlight / 开发构建可展示诊断页：距离分布直方图、最近一次整理结果。
+当前基线为 **合成 embedding**（非真实人脸 chip），用于阈值与 IdentityResolver 逻辑的 **回归形状** 校验；后续可替换为 ArcFace 对真实 chip 导出的向量对，并保留 category  schema。
 
 ---
 
@@ -459,7 +504,11 @@ HNSW 与 manifest 为派生数据；删除后可从 `face_records` + `persons.ce
 |------|------|------|
 | `FaceDetectorProtocol` | `Media/PersonLibrary/Detection/` | 检测抽象 |
 | `VisionFaceDetector` | 同上 | 默认实现 |
-| `SCRFCFaceDetector` | 同上 | 可选 |
+| `SCRFDCoreMLFaceDetector` | 同上 | 参数化 SCRFD（500m / 10G） |
+| `SCRFDPostProcessor` | 同上 | 多尺度解码 + NMS（meta 驱动 tensor 映射） |
+| `BuffaloLLandmark106Engine` | `Media/PersonLibrary/BuffaloL/` | 106 点 landmark（实验） |
+| `BuffaloLGenderAgeEngine` | 同上 | 性别 / 年龄（实验） |
+| `BuffaloLExperimentalEnricher` | 同上 | 实验管线编排 |
 | `FaceQualityGate` | `Media/PersonLibrary/FaceQualityGate.swift` | 质量门控 |
 | `FaceAlignmentService` | 改造 | Umeyama |
 | `AlignedChipStore` | `Data/PersonLibrary/AlignedChipStore.swift` | chip 读写 |
@@ -471,7 +520,9 @@ HNSW 与 manifest 为派生数据；删除后可从 `face_records` + `persons.ce
 | `PersonEmbeddingIndexBridge` | `Data/PersonLibrary/PersonEmbeddingIndexBridge.mm` | hnswlib C++ |
 | `PersonGraphClusteringService` | `Domain/PersonLibrary/PersonGraphClusteringService.swift` | Chinese Whispers |
 | `PersonFeedbackStore` | `Data/PersonLibrary/PersonFeedbackStore.swift` | hard pairs |
-| `PersonLibraryEvaluation` | `LocalDouyinTests/` + `PersonLibraryDiagnostics` | 黄金集 / FAR/FRR |
+| `PersonLibraryEvaluation` | `Domain/PersonLibrary/PersonLibraryEvaluation.swift` | 黄金集 / FAR/FRR |
+| `PersonLibraryDiagnosticsView` | `Features/Settings/` | 诊断页（含 category 分布） |
+| `PersonLibraryGoldenBaseline.json` | `Resources/` | 打包黄金集基线 |
 | `FaceIndexingPipeline` | 改造 | 接 Quality Gate + 双路径 |
 | `PersonLibraryStore` | 改造 | ingestRepresentative / 整理 / re-embed |
 | `PersonLibraryEngine` | 改造 | 调度整理任务 |
@@ -509,12 +560,14 @@ HNSW 与 manifest 为派生数据；删除后可从 `face_records` + `persons.ce
 | 项 | 说明 |
 |----|------|
 | 索引模式 | auto / cast / protagonist |
-| 人脸检测 | Vision / SCRFD |
+| 人脸检测 | Vision / SCRFD-500m / SCRFD-10G（实验） |
+| 实验 · buffalo_l | 总开关 + 106 点对齐 + 性别/年龄子开关 |
+| 人脸 Re-ID | ArcFace（R50 优先）/ InspireFace |
 | 归并灵敏度 | T_high / T_low 向导（基于黄金集） |
 | 整理人物 | 触发 Chinese Whispers |
 | 重建人脸索引 | 清样本 + 重扫视频 + 重建 HNSW |
 | 重建向量索引 | 仅 re-embed chip 或自 embedding 重建 HNSW |
-| 诊断 | 向量数、FAR/FRR 快照、ambiguous 率 |
+| 诊断 | 向量数、FAR/FRR 快照、ambiguous 率、黄金集 category 分布 |
 
 ---
 
@@ -536,54 +589,57 @@ HNSW 与 manifest 为派生数据；删除后可从 `face_records` + `persons.ce
 
 ### M1 — 基础流水线
 
-- [ ] `FaceQualityGate` + Umeyama + 对齐失败丢弃  
-- [ ] `AlignedChipStore`  
-- [ ] 去掉 v1 多人早停 / 首帧锁定 / fallback Person  
-- [ ] `LightFaceTracker` + `finalizeVideoIdentity`（暴力 Top-K + 单阈值过渡）
+- [x] `FaceQualityGate` + Umeyama + 对齐失败丢弃  
+- [x] `AlignedChipStore`  
+- [x] 去掉 v1 多人早停 / 首帧锁定 / fallback Person  
+- [x] `LightFaceTracker` + `finalizeVideoIdentity`（暴力 Top-K + 单阈值过渡）
 
 **验收**：双人视频 2 人；无 chip 不对齐的脸不入库。
 
 ### M2 — 视频内聚类 + 主角
 
-- [ ] `VideoFaceClusterer`（HDBSCAN）后台路径  
-- [ ] `minScreenTime` / 路人过滤  
-- [ ] `ProtagonistScorer`（几何）；`VideoIndexingMode`  
-- [ ] Feed 按 screen time 排序头像
+- [x] `VideoFaceClusterer`（HDBSCAN）后台路径  
+- [x] `minScreenTime` / 路人过滤  
+- [x] `ProtagonistScorer`（几何）；`VideoIndexingMode`  
+- [x] Feed 按 screen time 排序头像
 
 **验收**：三人合影 + 口播 protagonist 场景通过黄金集场景用例。
 
 ### M3 — hnsw + 二段阈值
 
-- [ ] hnswlib bridge + `PersonEmbeddingIndex`  
-- [ ] `PersonIdentityResolver`：rerank + T_high/T_low + proposed  
-- [ ] 小库 bruteForce；增量 mark-delete
+- [x] hnswlib bridge + `PersonEmbeddingIndex`  
+- [x] `PersonIdentityResolver`：rerank + T_high/T_low + proposed  
+- [x] 小库 bruteForce；增量 mark-delete
 
 **验收**：10k 向量 P95 < 5ms；Top-K 召回 vs 暴力 > 99%。
 
 ### M4 — 全局整理 + 闭环
 
-- [ ] `PersonGraphClusteringService`（Chinese Whispers）  
-- [ ] `PersonFeedbackStore` / hard_pairs  
-- [ ] 设置页「整理人物」  
-- [ ] proposed inbox 与 Feed 打通
+- [x] `PersonGraphClusteringService`（Chinese Whispers）  
+- [x] `PersonFeedbackStore` / hard_pairs  
+- [x] 设置页「整理人物」  
+- [x] proposed inbox 与 Feed 打通
 
 **验收**：故意拆分的同一人经整理后 merge 建议正确率 > 90%（黄金集）。
 
 ### M5 — 评测与 re-embed
 
-- [ ] 黄金集 + FAR/FRR CI  
-- [ ] `reembedFromChips()` 换模型不重扫  
-- [ ] 诊断页
+- [x] 黄金集 + FAR/FRR CI  
+- [x] `PersonLibraryGoldenBaseline.json`（65 对、6 category）  
+- [x] `reembedFromChips()` 换模型不重扫  
+- [x] 诊断页（含 category 分布）
 
 **验收**：CI 门禁启用；schema 迁移测试通过。
 
 ### M6 — 增强（可选）
 
-- [ ] SCRFD 检测器  
-- [ ] `ProtagonistScorer` δ 音轨融合（`AudioAnalysisEngine`）  
-- [ ] buffalo_l / ORT Mobile（经 chip re-embed 验证）
+- [x] SCRFD 检测器（Core ML 推理 + Vision 回退；`SCRFD500m.mlpackage` 已打入）  
+- [x] **ArcFace R50** 识别（`ArcFaceR50.mlpackage` · schema v4；优先于 MBF；`reembedFromChips` 迁移）  
+- [x] **buffalo_l 实验套件**（`SCRFD10G` · `Landmark106` · `GenderAge`；设置页实验开关）  
+- [x] `ProtagonistScorer` δ 音轨融合（`AudioAnalysisEngine`）  
+- [ ] ORT Mobile 推理路径（可选；当前 R50 走 Core ML）
 
-**验收**：小脸召回率相对 Vision 提升（黄金集子集）。
+**验收**：真机切换 SCRFD 后小脸召回率相对 Vision 提升；R50 升级后须 Re-embed；实验套件不影响 schema。
 
 ---
 
@@ -597,7 +653,7 @@ HNSW 与 manifest 为派生数据；删除后可从 `face_records` + `persons.ce
 | 单元 | Chinese Whispers 玩具图 |
 | 集成 | 双人 / 三人 / 口播 / 路人一闪而过 |
 | 性能 | 1k / 10k 向量 P50/P95；12 帧×3 脸/视频 indexing 耗时 |
-| 回归 | FAR/FRR 相对基线；merge/split → hard_pairs 写入 |
+| 回归 | FAR/FRR 相对 `PersonLibraryGoldenBaseline.json`；merge/split → hard_pairs 写入 |
 
 ---
 
@@ -624,6 +680,8 @@ HNSW 与 manifest 为派生数据；删除后可从 `face_records` + `persons.ce
 
 ---
 
+---
+
 ## 附录 A：hnswlib 原理摘要
 
 多层近邻图：上层稀疏「高速路」+ Layer 0 密图；查询自顶向下贪心 + `efSearch` 扩展。单位向量下 cosine 与 L2 单调一致。详见 [hnswlib](https://github.com/nmslib/hnswlib)。
@@ -631,3 +689,54 @@ HNSW 与 manifest 为派生数据；删除后可从 `face_records` + `persons.ce
 ## 附录 B：Chinese Whispers 摘要
 
 在 kNN 图上迭代：每个节点 adopt 邻居中 **最多票** 的 cluster label，直至收敛；适合 face prototype 图的社区发现，常比单次 greedy merge 更稳。
+
+## 附录 C：Bundled 模型与脚本
+
+| 资源 / 脚本 | 说明 |
+|-------------|------|
+| `Resources/Models/ArcFaceMBF.mlpackage` | ArcFace embedding 回退（buffalo_sc w600k_mbf · schema v2） |
+| `Resources/Models/ArcFaceR50.mlpackage` | ArcFace R50（buffalo_l w600k_r50 · schema v4，**默认优先**） |
+| `Resources/Models/arcface_r50_meta.json` | R50 元数据 |
+| `Resources/Models/SCRFD500m.mlpackage` | SCRFD-500m 检测（buffalo_sc） |
+| `Resources/Models/scrfd500m_meta.json` | SCRFD 预处理、NMS、`scaleOutputs` |
+| `Resources/Models/SCRFD10G.mlpackage` | SCRFD-10G 检测（buffalo_l 实验） |
+| `Resources/Models/scrfd10g_meta.json` | 10G meta |
+| `Resources/Models/Landmark106.mlpackage` | 2d106det（实验） |
+| `Resources/Models/landmark106_meta.json` | 106 点 meta |
+| `Resources/Models/GenderAge.mlpackage` | genderage（实验） |
+| `Resources/Models/genderage_meta.json` | genderage meta |
+| `Resources/PersonLibraryGoldenBaseline.json` | 黄金集基线（65 对） |
+| `scripts/ensure_bundled_models.sh` | 一次性检查/生成上述模型（含可选 buffalo_l 实验） |
+| `scripts/convert_arcface_r50_model.sh` | R50 ONNX → Core ML |
+| `scripts/convert_buffalo_l_experimental_models.sh` | det_10g / 2d106det / genderage → Core ML |
+| `scripts/convert_scrfd_model.sh` | SCRFD-500m ONNX → Core ML |
+| `scripts/generate_person_library_golden.py` | 重新生成黄金集 JSON |
+
+### buffalo_l 实验套件（可选）
+
+设置页开启 **「实验 · buffalo_l 完整套件」** 后可用：
+
+| 资源 | ONNX 来源 | 体积（约） | 用途 |
+|------|-----------|----------|------|
+| `SCRFD10G.mlpackage` | `det_10g` | 8MB | 检测（比 500m 更大，实验选项） |
+| `Landmark106.mlpackage` | `2d106det` | 2.4MB | 106 点对齐增强 |
+| `GenderAge.mlpackage` | `genderage` | 672KB | 性别 / 年龄估计（不参与 Re-ID） |
+| `ArcFaceR50.mlpackage` | `w600k_r50` | 83MB | 识别（默认，schema v4） |
+
+| 脚本 | 说明 |
+|------|------|
+| `scripts/convert_buffalo_l_experimental_models.sh` | 下载（hf-mirror 优先）并转换 det_10g / 2d106det / genderage |
+| `scripts/convert_arcface_r50_model.sh` | 单独转换 R50 识别模型 |
+
+InsightFace **buffalo_l** 与 **buffalo_sc** 对照：
+
+| 组件 | buffalo_sc（生产默认） | buffalo_l |
+|------|------------------------|-----------|
+| 检测 | det_500m（SCRFD-500m） | det_10g（实验 SCRFD-10G） |
+| 识别 | w600k_mbf（MBF · v2 回退） | w600k_r50（R50 · **默认优先**） |
+| landmark | 检测自带 5 点 | 2d106det 106 点（实验） |
+| 属性 | — | genderage（实验） |
+
+实验功能**不改变 embedding schema**；106 点 / genderage 仅影响对齐质量与 `IndexedFaceObservation` 诊断字段。从 MBF 升级 R50 须 **Re-embed / 重建索引**；实验套件本身无需重建。
+
+模型总体积（含 R50）约 **95MB**；纳入 git 前请确认团队 LFS / 本地生成策略。

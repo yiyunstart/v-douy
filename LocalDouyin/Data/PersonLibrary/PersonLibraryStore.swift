@@ -36,6 +36,7 @@ final class PersonLibraryStore {
     private var debounceWorkItem: DispatchWorkItem?
     private var aiSuggestionTasks: [UUID: Task<Void, Never>] = [:]
     private var matchCache: (schemaVersion: Int, persons: [Person], prototypes: [UUID: [Data]])?
+    private var pendingEmbeddingIndexRebuild = false
 
     var storeDidChange: AnyPublisher<Void, Never> {
         changePublisher.publisher
@@ -46,6 +47,9 @@ final class PersonLibraryStore {
         ingestQueue.setSpecific(key: ingestQueueKey, value: 1)
         portraitCache.countLimit = 128
         ensurePortraitRootExists()
+        performIngestSync {
+            rebuildEmbeddingIndexLocked()
+        }
     }
 
     /// 串行 ingest 队列；已在队列上时直接执行，避免嵌套 `sync` 自死锁。
@@ -109,47 +113,44 @@ final class PersonLibraryStore {
         try ensureReadyForIngestLocked()
 
         var createdPersonID: UUID?
-        let ingestResult: IngestResult = try database.inTransaction {
+        let ingestResult: IngestResult = try runStoreTransaction {
             let schema = input.embeddingSchemaVersion
-            let match: PersonMergeService.MatchResult?
-            if assignToPersonID == nil {
-                let (persons, prototypes) = try matchingContextLocked(schemaVersion: schema)
-                match = PersonMergeService.findBestPersonMatch(
-                    embedding: input.embedding,
-                    persons: persons,
-                    prototypesByPersonID: prototypes
-                )
-            } else {
-                match = nil
-            }
-
-            let resolvedPersonID: UUID
-            var isNewPerson = false
+            let resolvedAssignment: (personID: UUID, isNew: Bool, status: FaceConfirmationStatus)
 
             if let assignToPersonID {
                 guard try database.fetchPerson(id: assignToPersonID) != nil else {
                     throw PersonLibraryStoreError.personNotFound
                 }
-                resolvedPersonID = assignToPersonID
-            } else if let match {
-                resolvedPersonID = match.person.id
+                resolvedAssignment = (assignToPersonID, false, .confirmed)
             } else {
-                let normalized = PersonCentroidService.normalizeEmbedding(input.embedding)
-                let newPerson = Person(
-                    centroidEmbedding: normalized,
-                    centroidSchemaVersion: schema
+                let (persons, prototypes) = try matchingContextLocked(schemaVersion: schema)
+                let decision = PersonIdentityResolver.resolve(
+                    embedding: input.embedding,
+                    quality: input.qualityScore,
+                    persons: persons,
+                    prototypesByPersonID: prototypes
                 )
-                try database.insertPerson(newPerson)
-                resolvedPersonID = newPerson.id
-                isNewPerson = true
-                createdPersonID = newPerson.id
+                switch decision {
+                case .createNew:
+                    let normalized = PersonCentroidService.normalizeEmbedding(input.embedding)
+                    let newPerson = Person(
+                        centroidEmbedding: normalized,
+                        centroidSchemaVersion: schema
+                    )
+                    try database.insertPerson(newPerson)
+                    createdPersonID = newPerson.id
+                    resolvedAssignment = (newPerson.id, true, .confirmed)
+                case .assignExisting(let personID, _):
+                    guard try database.fetchPerson(id: personID) != nil else {
+                        throw PersonLibraryStoreError.personNotFound
+                    }
+                    resolvedAssignment = (personID, false, .confirmed)
+                }
             }
 
-            let status = try confirmationStatusForIngestLocked(
-                personID: resolvedPersonID,
-                mediaItemID: input.mediaItemID,
-                isNewPerson: isNewPerson
-            )
+            let resolvedPersonID = resolvedAssignment.personID
+            let isNewPerson = resolvedAssignment.isNew
+            let status = resolvedAssignment.status
 
             guard var resolvedPerson = try database.fetchPerson(id: resolvedPersonID) else {
                 throw PersonLibraryStoreError.personNotFound
@@ -172,6 +173,188 @@ final class PersonLibraryStore {
 
         notifyChange(debounced: batchIngestDepth > 0)
         return ingestResult
+    }
+
+    /// v2：单视频 track 代表脸入库（质量门控 + 对齐 + 二段阈值）。
+    @discardableResult
+    func ingestTrackRepresentative(_ representative: VideoTrackRepresentative) throws -> UUID {
+        try performIngestSync {
+            try ingestTrackRepresentativeLocked(representative)
+        }
+    }
+
+    private func ingestTrackRepresentativeLocked(_ representative: VideoTrackRepresentative) throws -> UUID {
+        try ensureReadyForIngestLocked()
+
+        var createdPersonID: UUID?
+        let personID: UUID = try runStoreTransaction {
+            let obs = representative.bestObservation
+            let schema = FaceEmbeddingService.currentSchemaVersion
+            let (persons, prototypes) = try matchingContextLocked(schemaVersion: schema)
+            let decision = PersonIdentityResolver.resolve(
+                embedding: obs.embedding,
+                quality: obs.qualityComposite,
+                persons: persons,
+                prototypesByPersonID: prototypes
+            )
+
+            let resolvedPersonID: UUID
+            let status: FaceConfirmationStatus
+            switch decision {
+            case .createNew:
+                let normalized = PersonCentroidService.normalizeEmbedding(obs.embedding)
+                let newPerson = Person(
+                    centroidEmbedding: normalized,
+                    centroidSchemaVersion: schema
+                )
+                try database.insertPerson(newPerson)
+                resolvedPersonID = newPerson.id
+                status = .confirmed
+                createdPersonID = newPerson.id
+            case .assignExisting(let personID, _):
+                guard try database.fetchPerson(id: personID) != nil else {
+                    throw PersonLibraryStoreError.personNotFound
+                }
+                resolvedPersonID = personID
+                status = .confirmed
+            }
+
+            guard var resolvedPerson = try database.fetchPerson(id: resolvedPersonID) else {
+                throw PersonLibraryStoreError.personNotFound
+            }
+            let existingRecords = try database.fetchFaceRecords(forPersonID: resolvedPersonID)
+            let result = try ingestTrackPortraitLocked(
+                representative: representative,
+                resolvedPersonID: resolvedPersonID,
+                existingRecords: existingRecords,
+                resolvedPerson: &resolvedPerson,
+                status: status
+            )
+            return result.personID
+        }
+
+        if let createdPersonID {
+            scheduleAISuggestions(for: createdPersonID)
+        }
+        notifyChange(debounced: batchIngestDepth > 0)
+        return personID
+    }
+
+    /// 扫帧结束后批量入库 track 代表并标记视频已索引。
+    func finalizeVideoIdentity(
+        for mediaItem: MediaItem,
+        representatives: [VideoTrackRepresentative],
+        sampledFrameCount: Int,
+        path: PersonLibraryIndexingPath
+    ) throws {
+        try performIngestSync {
+            guard !isMediaIndexed(mediaItem.id) else { return }
+
+            var affectedPersonIDs: Set<UUID> = []
+            for representative in representatives {
+                let personID = try ingestTrackRepresentativeLocked(representative)
+                affectedPersonIDs.insert(personID)
+            }
+
+            for personID in affectedPersonIDs {
+                try recomputeCentroidLocked(personID: personID)
+                try updateAvatarFaceIDFromVideoLocked(personID: personID, mediaItemID: mediaItem.id)
+            }
+
+            let state = MediaIndexState(
+                mediaItemID: mediaItem.id,
+                isIndexed: true,
+                portraitCached: true,
+                lastIndexedAt: Date(),
+                frameCount: sampledFrameCount,
+                personCount: representatives.count,
+                indexingMode: VideoIndexingPolicy.indexingMode.rawValue,
+                indexingPath: path.rawValue
+            )
+            try database.upsertIndexState(state)
+            invalidateMatchCacheLocked()
+            notifyChange(debounced: batchIngestDepth > 0)
+        }
+    }
+
+    private func ingestTrackPortraitLocked(
+        representative: VideoTrackRepresentative,
+        resolvedPersonID: UUID,
+        existingRecords: [FaceRecord],
+        resolvedPerson: inout Person,
+        status: FaceConfirmationStatus
+    ) throws -> IngestResult {
+        let obs = representative.bestObservation
+        let sameVideoPortraits = existingRecords.filter {
+            $0.mediaItemID == representative.mediaItemID && !$0.portraitSquarePath.isEmpty
+        }
+
+        if let currentBest = sameVideoPortraits.max(by: { $0.qualityScore < $1.qualityScore }),
+           obs.qualityComposite <= currentBest.qualityScore {
+            try updateMediaAppearanceLocked(
+                personID: resolvedPersonID,
+                mediaItemID: representative.mediaItemID,
+                quality: obs.qualityComposite
+            )
+            resolvedPerson.updatedAt = Date()
+            try database.updatePerson(resolvedPerson)
+            return IngestResult(personID: resolvedPersonID, record: currentBest)
+        }
+
+        let sameVideoRecords = existingRecords.filter { $0.mediaItemID == representative.mediaItemID }
+        for record in sameVideoRecords {
+            if !record.portraitSquarePath.isEmpty {
+                deletePortraitFile(at: record.portraitSquarePath)
+            }
+            if let chipPath = record.alignedChipPath, !chipPath.isEmpty {
+                AlignedChipStore.delete(at: chipPath)
+            }
+            try database.deleteFaceRecord(id: record.id)
+        }
+
+        let recordID = UUID()
+        let portraitPath = try savePortraitLocked(
+            jpegData: obs.portraitJPEGData,
+            personID: resolvedPersonID,
+            recordID: recordID
+        )
+        let alignedChipPath = try AlignedChipStore.save(
+            chip: obs.alignedChip,
+            personID: resolvedPersonID,
+            recordID: recordID
+        )
+
+        let faceRecord = FaceRecord(
+            id: recordID,
+            mediaItemID: representative.mediaItemID,
+            timestamp: obs.timestamp,
+            faceBoundingBox: obs.boundingBox,
+            portraitSquarePath: portraitPath,
+            portraitPixelSize: obs.portraitPixelSize,
+            embedding: obs.embedding,
+            embeddingSchemaVersion: FaceEmbeddingService.currentSchemaVersion,
+            qualityScore: obs.qualityComposite,
+            personID: resolvedPersonID,
+            confirmationStatus: status,
+            createdAt: Date(),
+            alignedChipPath: alignedChipPath,
+            poseYaw: obs.poseYaw,
+            posePitch: obs.posePitch,
+            blurScore: obs.blurScore,
+            qualityComposite: obs.qualityComposite,
+            screenTime: representative.screenTime
+        )
+
+        try database.insertFaceRecord(faceRecord)
+        invalidateMatchCacheLocked()
+        try updateMediaAppearanceLocked(
+            personID: resolvedPersonID,
+            mediaItemID: representative.mediaItemID,
+            quality: obs.qualityComposite
+        )
+        resolvedPerson.updatedAt = Date()
+        try database.updatePerson(resolvedPerson)
+        return IngestResult(personID: resolvedPersonID, record: faceRecord)
     }
 
     /// 每个视频只保留 1 张最清晰脸图；采样过程中更清晰的会替换并删除旧的。
@@ -253,23 +436,6 @@ final class PersonLibraryStore {
 
     // MARK: - Mutations
 
-    func confirmFace(recordID: UUID) throws {
-        try performIngestSync {
-            guard var record = try database.fetchFaceRecord(id: recordID) else {
-                throw PersonLibraryStoreError.recordNotFound
-            }
-            record.confirmationStatus = .confirmed
-            try database.updateFaceRecord(record)
-
-            if let personID = record.personID {
-                try recomputeCentroidLocked(personID: personID)
-                try updateAvatarFaceIDLocked(personID: personID)
-                invalidatePortraitCache(for: personID)
-            }
-            notifyChange(debounced: false)
-        }
-    }
-
     func deleteFace(recordID: UUID) throws {
         try performIngestSync {
             guard let record = try database.fetchFaceRecord(id: recordID) else {
@@ -279,6 +445,9 @@ final class PersonLibraryStore {
             let personID = record.personID
             if !record.portraitSquarePath.isEmpty {
                 deletePortraitFile(at: record.portraitSquarePath)
+            }
+            if let chipPath = record.alignedChipPath, !chipPath.isEmpty {
+                AlignedChipStore.delete(at: chipPath)
             }
             try database.deleteFaceRecord(id: recordID)
 
@@ -312,6 +481,34 @@ final class PersonLibraryStore {
         }
     }
 
+    /// 将指定脸图设为 Person 全局展示头像（锁定，优先于 quality 自动选择）。
+    func setPortraitAsAvatar(recordID: UUID) throws {
+        try performIngestSync {
+            guard var record = try database.fetchFaceRecord(id: recordID),
+                  let personID = record.personID,
+                  !record.portraitSquarePath.isEmpty else {
+                throw PersonLibraryStoreError.recordNotFound
+            }
+
+            let records = try database.fetchFaceRecords(forPersonID: personID)
+            for var face in records {
+                let locked = face.id == recordID
+                guard face.isAvatarLocked != locked else { continue }
+                face.isAvatarLocked = locked
+                try database.updateFaceRecord(face)
+            }
+
+            guard var person = try database.fetchPerson(id: personID) else {
+                throw PersonLibraryStoreError.personNotFound
+            }
+            person.avatarFaceID = recordID
+            person.updatedAt = Date()
+            try database.updatePerson(person)
+            invalidatePortraitCache(for: personID)
+            notifyChange(debounced: false)
+        }
+    }
+
     func mergePersons(sourceID: UUID, into targetID: UUID) throws {
         try performIngestSync {
             guard sourceID != targetID else { throw PersonLibraryStoreError.invalidMerge }
@@ -321,6 +518,11 @@ final class PersonLibraryStore {
             }
 
             let sourceRecords = try database.fetchFaceRecords(forPersonID: sourceID)
+            try PersonFeedbackStore.recordMerge(
+                database: database,
+                sourcePersonID: sourceID,
+                targetPersonID: targetID
+            )
             try database.reassignFaceRecords(from: sourceID, to: targetID)
             for record in sourceRecords where !record.portraitSquarePath.isEmpty {
                 try migratePortraitFile(record: record, toPersonID: targetID)
@@ -356,6 +558,11 @@ final class PersonLibraryStore {
 
             record.personID = newPerson.id
             try database.updateFaceRecord(record)
+            try PersonFeedbackStore.recordSplit(
+                database: database,
+                movedRecordID: recordID,
+                remainingPersonID: sourcePersonID
+            )
             if !record.portraitSquarePath.isEmpty {
                 try migratePortraitFile(record: record, toPersonID: newPerson.id)
             }
@@ -384,9 +591,19 @@ final class PersonLibraryStore {
             for record in records where !record.portraitSquarePath.isEmpty {
                 deletePortraitFile(at: record.portraitSquarePath)
             }
+            for record in records {
+                if let chipPath = record.alignedChipPath, !chipPath.isEmpty {
+                    AlignedChipStore.delete(at: chipPath)
+                }
+            }
+
+            PortraitCacheStore.deleteAll()
 
             if fileManager.fileExists(atPath: portraitRootURL().path) {
                 try fileManager.removeItem(at: portraitRootURL())
+            }
+            if fileManager.fileExists(atPath: PersonLibraryStorage.alignedChipRootURL.path) {
+                try fileManager.removeItem(at: PersonLibraryStorage.alignedChipRootURL)
             }
             ensurePortraitRootExists()
 
@@ -412,6 +629,11 @@ final class PersonLibraryStore {
             let records = try database.fetchAllFaceRecords()
             for record in records where !record.portraitSquarePath.isEmpty {
                 deletePortraitFile(at: record.portraitSquarePath)
+            }
+            for record in records {
+                if let chipPath = record.alignedChipPath, !chipPath.isEmpty {
+                    AlignedChipStore.delete(at: chipPath)
+                }
             }
 
             try database.deleteAllFaceRecords()
@@ -510,6 +732,112 @@ final class PersonLibraryStore {
 
     private func invalidateMatchCacheLocked() {
         matchCache = nil
+        if database.isInTransaction {
+            pendingEmbeddingIndexRebuild = true
+            return
+        }
+        rebuildEmbeddingIndexLocked()
+    }
+
+    /// 事务提交后再重建 ANN，避免 db 队列 ↔ embedding 队列互相等待。
+    private func runStoreTransaction<T>(_ work: () throws -> T) throws -> T {
+        let result = try database.inTransaction(work)
+        flushPendingEmbeddingIndexRebuildLocked()
+        return result
+    }
+
+    private func flushPendingEmbeddingIndexRebuildLocked() {
+        guard pendingEmbeddingIndexRebuild else { return }
+        pendingEmbeddingIndexRebuild = false
+        rebuildEmbeddingIndexLocked()
+    }
+
+    private func rebuildEmbeddingIndexLocked() {
+        guard database.isReady else { return }
+        let schema = FaceEmbeddingService.currentSchemaVersion
+        PersonEmbeddingIndex.shared.rebuild(from: database, schemaVersion: schema)
+    }
+
+    /// M4：Chinese Whispers 全库整理。
+    func organizePersonGraph() throws -> Int {
+        try performIngestSync {
+            try ensureDatabaseReadyLocked()
+            let schema = FaceEmbeddingService.currentSchemaVersion
+            let applied = try PersonGraphClusteringService.runOrganize(
+                store: self,
+                database: database,
+                schemaVersion: schema
+            )
+            if applied > 0 {
+                notifyChange(debounced: false)
+            }
+            return applied
+        }
+    }
+
+    /// M5：从 aligned chip 批量 re-embed，无需重扫视频。
+    @discardableResult
+    func reembedFromChips() throws -> Int {
+        try performIngestSync {
+            try ensureDatabaseReadyLocked()
+            let records = try database.fetchAllFaceRecords()
+            var updated = 0
+            for var record in records {
+                guard let chipPath = record.alignedChipPath,
+                      !chipPath.isEmpty,
+                      let image = UIImage(contentsOfFile: chipPath)?.cgImage else {
+                    continue
+                }
+                let embedding = try FaceEmbeddingService.generateEmbedding(fromAligned: image)
+                record = FaceRecord(
+                    id: record.id,
+                    mediaItemID: record.mediaItemID,
+                    timestamp: record.timestamp,
+                    faceBoundingBox: record.faceBoundingBox,
+                    portraitSquarePath: record.portraitSquarePath,
+                    portraitPixelSize: record.portraitPixelSize,
+                    embedding: embedding,
+                    embeddingSchemaVersion: FaceEmbeddingService.currentSchemaVersion,
+                    qualityScore: record.qualityScore,
+                    personID: record.personID,
+                    confirmationStatus: record.confirmationStatus,
+                    isAvatarLocked: record.isAvatarLocked,
+                    createdAt: record.createdAt,
+                    alignedChipPath: record.alignedChipPath,
+                    poseYaw: record.poseYaw,
+                    posePitch: record.posePitch,
+                    blurScore: record.blurScore,
+                    qualityComposite: record.qualityComposite,
+                    screenTime: record.screenTime
+                )
+                try database.updateFaceRecord(record)
+                updated += 1
+            }
+
+            let personIDs = Set(records.compactMap(\.personID))
+            for personID in personIDs {
+                try recomputeCentroidLocked(personID: personID)
+            }
+            rebuildEmbeddingIndexLocked()
+            notifyChange(debounced: false)
+            return updated
+        }
+    }
+
+    func rebuildVectorIndexOnly() throws {
+        try performIngestSync {
+            try ensureDatabaseReadyLocked()
+            rebuildEmbeddingIndexLocked()
+            notifyChange(debounced: false)
+        }
+    }
+
+    func embeddingIndexVectorCount() -> Int {
+        PersonEmbeddingIndex.shared.vectorCount
+    }
+
+    func hardPairCount() throws -> Int {
+        try database.countHardPairs()
     }
 
     private func invalidateMatchCache() {
@@ -570,10 +898,7 @@ final class PersonLibraryStore {
     }
 
     func personsForMediaItem(_ mediaItemID: String) throws -> [Person] {
-        try database.fetchFeedPersons(
-            forMediaItemID: mediaItemID,
-            includeProposed: PersonLibraryPreferences.showProposedInFeed
-        )
+        try database.fetchFeedPersons(forMediaItemID: mediaItemID)
     }
 
     struct FeedPersonAvatarEntry {
@@ -582,26 +907,103 @@ final class PersonLibraryStore {
         let name: String
     }
 
-    struct FeedPersonAvatarGroups {
-        let proposed: [FeedPersonAvatarEntry]
-        let confirmed: [FeedPersonAvatarEntry]
+    func feedPersonAvatarEntries(for mediaItemID: String) throws -> [FeedPersonAvatarEntry] {
+        var entries = try feedEntriesFromFaceRecords(mediaItemID)
+
+        if entries.isEmpty, PersonLibraryPreferences.portraitCachingEnabled {
+            entries = try feedEntriesFromPortraitCache(mediaItemID)
+        } else if !PersonLibraryPreferences.faceRecognitionEnabled,
+                  PersonLibraryPreferences.portraitCachingEnabled {
+            // 仅阶段一：以脸槽数量为准，每张脸一个出镜者
+            let cacheEntries = try feedEntriesFromPortraitCache(mediaItemID)
+            if cacheEntries.count > entries.count {
+                entries = cacheEntries
+            }
+        }
+        return entries
     }
 
-    func feedPersonAvatarGroups(for mediaItemID: String) throws -> FeedPersonAvatarGroups {
-        let persons = try personsForMediaItem(mediaItemID)
-        let proposed: [FeedPersonAvatarEntry] = []
-        var confirmed: [FeedPersonAvatarEntry] = []
-
-        for person in persons {
-            let entry = FeedPersonAvatarEntry(
-                id: person.id,
-                image: portraitImage(for: person, mediaItemID: mediaItemID),
-                name: displayName(for: person)
+    private func feedEntriesFromPortraitCache(_ mediaItemID: String) throws -> [FeedPersonAvatarEntry] {
+        let slots = PortraitCacheStore.loadFaceSlots(for: mediaItemID)
+        let sorted = slots.sorted { $0.qualityScore > $1.qualityScore }
+        var entries: [FeedPersonAvatarEntry] = []
+        for (index, slot) in sorted.enumerated() {
+            guard let image = UIImage(contentsOfFile: slot.portraitPath) else { continue }
+            let label = sorted.count > 1 ? "出镜者 \(index + 1)" : "出镜者"
+            entries.append(
+                FeedPersonAvatarEntry(
+                    id: Self.portraitCachePlaceholderPersonID(for: mediaItemID, slotID: slot.slotID),
+                    image: image,
+                    name: label
+                )
             )
-            confirmed.append(entry)
+        }
+        return entries
+    }
+
+    /// 仅头像缓存、尚未建 Person 时 Feed 占位 ID（按脸槽稳定）。
+    static func portraitCachePlaceholderPersonID(for mediaItemID: String, slotID: UUID) -> UUID {
+        var bytes = [UInt8](repeating: 0, count: 16)
+        for (offset, byte) in mediaItemID.utf8.enumerated() {
+            bytes[offset % 16] ^= byte
+        }
+        withUnsafeBytes(of: slotID.uuid) { slotBytes in
+            for offset in 0..<16 {
+                bytes[offset] ^= slotBytes[offset]
+            }
+        }
+        bytes[6] = (bytes[6] & 0x0F) | 0x40
+        bytes[8] = (bytes[8] & 0x3F) | 0x80
+        return UUID(
+            uuid: (
+                bytes[0], bytes[1], bytes[2], bytes[3],
+                bytes[4], bytes[5], bytes[6], bytes[7],
+                bytes[8], bytes[9], bytes[10], bytes[11],
+                bytes[12], bytes[13], bytes[14], bytes[15]
+            )
+        )
+    }
+
+    static func legacyPortraitSlotID(for mediaItemID: String) -> UUID {
+        portraitCachePlaceholderPersonID(
+            for: mediaItemID,
+            slotID: UUID(uuidString: "00000000-0000-4000-8000-000000000001")!
+        )
+    }
+
+    private func feedEntriesFromFaceRecords(_ mediaItemID: String) throws -> [FeedPersonAvatarEntry] {
+        let records = try database.fetchFaceRecords(forMediaItemID: mediaItemID)
+            .filter { !$0.portraitSquarePath.isEmpty && $0.personID != nil }
+
+        var bestByPerson: [UUID: FaceRecord] = [:]
+        for record in records {
+            guard let personID = record.personID else { continue }
+            if let existing = bestByPerson[personID] {
+                if (record.screenTime ?? 0, record.qualityScore) > (existing.screenTime ?? 0, existing.qualityScore) {
+                    bestByPerson[personID] = record
+                }
+            } else {
+                bestByPerson[personID] = record
+            }
         }
 
-        return FeedPersonAvatarGroups(proposed: proposed, confirmed: confirmed)
+        var entries: [FeedPersonAvatarEntry] = []
+        for personID in bestByPerson.keys {
+            guard let person = try database.fetchPerson(id: personID) else { continue }
+            entries.append(
+                FeedPersonAvatarEntry(
+                    id: person.id,
+                    image: feedPortraitImage(for: person),
+                    name: displayName(for: person)
+                )
+            )
+        }
+
+        let screenTime: (UUID) -> TimeInterval = { personID in
+            bestByPerson[personID]?.screenTime ?? 0
+        }
+        entries.sort { screenTime($0.id) > screenTime($1.id) }
+        return entries
     }
 
     private func confirmationStatusForIngestLocked(
@@ -636,6 +1038,7 @@ final class PersonLibraryStore {
             let state = MediaIndexState(
                 mediaItemID: mediaItem.id,
                 isIndexed: true,
+                portraitCached: isPortraitCached(mediaItem.id),
                 lastIndexedAt: Date(),
                 frameCount: sampledFrameCount
             )
@@ -645,28 +1048,19 @@ final class PersonLibraryStore {
         }
     }
 
-    private func isPersonConfirmedInVideo(personID: UUID, mediaItemID: String) -> Bool {
-        let records = (try? database.fetchFaceRecords(forPersonID: personID)) ?? []
-        return records.contains {
-            $0.mediaItemID == mediaItemID
-                && !$0.portraitSquarePath.isEmpty
-                && $0.confirmationStatus == .confirmed
-        }
-    }
-
     func mediaItemIDs(forPersonID personID: UUID) throws -> [String] {
         try database.fetchMediaAppearances(forPersonID: personID).map(\.mediaItemID)
+    }
+
+    func mediaAppearances(forPersonID personID: UUID) throws -> [PersonMediaAppearance] {
+        try database.fetchMediaAppearances(forPersonID: personID)
     }
 
     func bestTimestamp(forPersonID personID: UUID, mediaItemID: String) throws -> TimeInterval? {
         try database.fetchBestTimestamp(personID: personID, mediaItemID: mediaItemID)
     }
 
-    func personIDsWithPendingConfirmation() throws -> [UUID] {
-        try database.fetchPersonIDsWithProposedFaces()
-    }
-
-    /// 清理无头像的 proposed 脏数据（历史版本每次检测都会插入空记录）。
+    /// 清理无头像的脏数据（历史版本每次检测都会插入空记录）。
     @discardableResult
     func pruneEmptyProposedFaceRecords() throws -> Int {
         try performIngestSync {
@@ -678,29 +1072,11 @@ final class PersonLibraryStore {
         }
     }
 
-    func proposedPortraitCount(for personID: UUID) throws -> Int {
-        try database.countProposedPortraitFaceRecords(forPersonID: personID)
-    }
-
-    func confirmAllProposedFaces(for personID: UUID) throws {
-        try performIngestSync {
-            let proposed = try database.fetchFaceRecords(forPersonID: personID)
-                .filter { $0.confirmationStatus == .proposed && !$0.portraitSquarePath.isEmpty }
-            for record in proposed {
-                var copy = record
-                copy.confirmationStatus = .confirmed
-                try database.updateFaceRecord(copy)
-            }
-            try recomputeCentroidLocked(personID: personID)
-            try updateAvatarFaceIDLocked(personID: personID)
-            invalidatePortraitCache(for: personID)
-            notifyChange(debounced: false)
-        }
-    }
-
     func indexProgress(forCatalogItemIDs ids: [String], pendingQueueCount: Int) throws -> PersonLibraryIndexProgress {
         let indexed = try database.countIndexedMediaItems(from: ids)
+        let portraitCached = ids.filter { hasPortraitCacheContent(for: $0) }.count
         return PersonLibraryIndexProgress(
+            portraitCachedCount: portraitCached,
             indexedCount: indexed,
             totalCount: ids.count,
             pendingQueueCount: pendingQueueCount
@@ -756,6 +1132,22 @@ final class PersonLibraryStore {
         return image
     }
 
+    /// 播放页头像：该人多张 portrait 时随机取一张；仅一张则固定显示。
+    func feedPortraitImage(for person: Person) -> UIImage? {
+        let records = (try? database.fetchFaceRecords(forPersonID: person.id)) ?? []
+        let paths = records
+            .filter {
+                !$0.portraitSquarePath.isEmpty
+                    && FileManager.default.fileExists(atPath: $0.portraitSquarePath)
+            }
+            .map(\.portraitSquarePath)
+
+        guard let path = paths.count <= 1 ? paths.first : paths.randomElement() else {
+            return portraitImage(for: person)
+        }
+        return UIImage(contentsOfFile: path)
+    }
+
     func person(id: UUID) -> Person? {
         try? database.fetchPerson(id: id)
     }
@@ -781,11 +1173,260 @@ final class PersonLibraryStore {
         (try? indexState(for: mediaItemID)?.isIndexed) == true
     }
 
-    /// Feed 能否展示至少一个可读头像。
+    func isPortraitCached(_ mediaItemID: String) -> Bool {
+        (try? indexState(for: mediaItemID)?.portraitCached) == true
+    }
+
+    /// 磁盘上已有可展示的头像裁切（含 draft）。
+    func hasPortraitCacheContent(for mediaItemID: String) -> Bool {
+        PortraitCacheStore.loadFaceSlots(for: mediaItemID).contains {
+            FileManager.default.fileExists(atPath: $0.portraitPath)
+        }
+    }
+
+    /// 播放/扫帧过程中即时写入 draft，Feed 可立刻显示；后续质量更高时覆盖同槽。
+    func publishPortraitDraft(
+        mediaItemID: String,
+        slotID: UUID,
+        candidate: PortraitCachingPipeline.Candidate
+    ) {
+        do {
+            let updated = try PortraitCacheStore.saveOrUpgradeSlot(
+                mediaItemID: mediaItemID,
+                slotID: slotID,
+                jpegData: candidate.portraitJPEGData,
+                timestamp: candidate.timestamp,
+                qualityScore: candidate.qualityComposite,
+                portraitPixelSize: candidate.portraitPixelSize,
+                faceBoundingBox: candidate.boundingBox,
+                asDraft: true
+            )
+            if updated {
+                notifyChange(debounced: false)
+            }
+        } catch {
+            PersonLibraryLog.logger.debug(
+                "Portrait draft save failed for \(mediaItemID, privacy: .public): \(error.localizedDescription, privacy: .public)"
+            )
+        }
+    }
+
+    /// 当前偏好下该视频两阶段是否都已完成。
+    func isMediaProcessingComplete(_ mediaItemID: String) -> Bool {
+        let cacheDone = !PersonLibraryPreferences.portraitCachingEnabled || isPortraitCached(mediaItemID)
+        let recognitionDone = !PersonLibraryPreferences.faceRecognitionEnabled || isMediaIndexed(mediaItemID)
+        return cacheDone && recognitionDone
+    }
+
+    func unprocessedMediaItemIDs(from candidates: [String]) throws -> [String] {
+        try candidates.filter { !isMediaProcessingComplete($0) }
+    }
+
+    /// 阶段一结束：写入全部脸槽并标记 portrait_cached。
+    func finalizePortraitCache(
+        for mediaItem: MediaItem,
+        slots: [(slotID: UUID, candidate: PortraitCachingPipeline.Candidate)],
+        sampledFrameCount: Int,
+        path: PersonLibraryIndexingPath
+    ) throws {
+        try performIngestSync {
+            guard !isPortraitCached(mediaItem.id) else {
+                try PortraitCacheStore.finalizeDrafts(for: mediaItem.id)
+                return
+            }
+
+            for (slotID, candidate) in slots {
+                try PortraitCacheStore.saveOrUpgradeSlot(
+                    mediaItemID: mediaItem.id,
+                    slotID: slotID,
+                    jpegData: candidate.portraitJPEGData,
+                    timestamp: candidate.timestamp,
+                    qualityScore: candidate.qualityComposite,
+                    portraitPixelSize: candidate.portraitPixelSize,
+                    faceBoundingBox: candidate.boundingBox,
+                    asDraft: false
+                )
+            }
+            try PortraitCacheStore.finalizeDrafts(for: mediaItem.id)
+
+            if !PersonLibraryPreferences.faceRecognitionEnabled {
+                try materializePortraitOnlyPersonsLocked(
+                    for: mediaItem,
+                    slots: slots
+                )
+            }
+
+            var state = try database.fetchIndexState(forMediaItemID: mediaItem.id)
+                ?? MediaIndexState(mediaItemID: mediaItem.id)
+            state.portraitCached = true
+            state.lastIndexedAt = Date()
+            state.frameCount = max(state.frameCount, sampledFrameCount)
+            state.personCount = max(state.personCount, slots.count)
+            state.indexingPath = path.rawValue
+            try database.upsertIndexState(state)
+            notifyChange(debounced: batchIngestDepth > 0)
+        }
+    }
+
+    /// 未开阶段二时：每张脸槽对应一个独立 Person（不做跨脸归并）。
+    private func materializePortraitOnlyPersonsLocked(
+        for mediaItem: MediaItem,
+        slots: [(slotID: UUID, candidate: PortraitCachingPipeline.Candidate)]
+    ) throws {
+        try ensureDatabaseReadyLocked()
+        let sorted = slots.sorted { $0.candidate.qualityComposite > $1.candidate.qualityComposite }
+
+        for (index, entry) in sorted.enumerated() {
+            let personID = Self.portraitCachePlaceholderPersonID(
+                for: mediaItem.id,
+                slotID: entry.slotID
+            )
+            let displayName = sorted.count > 1 ? "出镜者 \(index + 1)" : "出镜者"
+
+            var person = try database.fetchPerson(id: personID)
+            if person == nil {
+                person = Person(id: personID, displayName: displayName)
+                try database.insertPerson(person!)
+            } else if person?.displayName?.isEmpty != false, person?.isNameUserEdited != true {
+                person?.displayName = displayName
+            }
+
+            guard var resolvedPerson = person else { continue }
+
+            let existingForSlot = try database.fetchFaceRecords(forMediaItemID: mediaItem.id)
+                .filter { $0.personID == personID && !$0.portraitSquarePath.isEmpty }
+
+            if let currentBest = existingForSlot.max(by: { $0.qualityScore < $1.qualityScore }),
+               entry.candidate.qualityComposite <= currentBest.qualityScore {
+                try updateMediaAppearanceLocked(
+                    personID: personID,
+                    mediaItemID: mediaItem.id,
+                    quality: entry.candidate.qualityComposite
+                )
+                continue
+            }
+
+            for record in existingForSlot {
+                if !record.portraitSquarePath.isEmpty {
+                    deletePortraitFile(at: record.portraitSquarePath)
+                }
+                try database.deleteFaceRecord(id: record.id)
+            }
+
+            let recordID = UUID()
+            let portraitPath = try savePortraitLocked(
+                jpegData: entry.candidate.portraitJPEGData,
+                personID: personID,
+                recordID: recordID
+            )
+
+            let faceRecord = FaceRecord(
+                id: recordID,
+                mediaItemID: mediaItem.id,
+                timestamp: entry.candidate.timestamp,
+                faceBoundingBox: entry.candidate.boundingBox,
+                portraitSquarePath: portraitPath,
+                portraitPixelSize: entry.candidate.portraitPixelSize,
+                embedding: Data(),
+                embeddingSchemaVersion: 0,
+                qualityScore: entry.candidate.qualityComposite,
+                personID: personID,
+                confirmationStatus: .proposed,
+                createdAt: Date(),
+                qualityComposite: entry.candidate.qualityComposite,
+                screenTime: 0
+            )
+            try database.insertFaceRecord(faceRecord)
+            try updateMediaAppearanceLocked(
+                personID: personID,
+                mediaItemID: mediaItem.id,
+                quality: entry.candidate.qualityComposite
+            )
+
+            resolvedPerson.avatarFaceID = recordID
+            resolvedPerson.updatedAt = Date()
+            if resolvedPerson.displayName?.isEmpty != false, !resolvedPerson.isNameUserEdited {
+                resolvedPerson.displayName = displayName
+            }
+            try database.updatePerson(resolvedPerson)
+            invalidatePortraitCache(for: personID)
+        }
+        invalidateMatchCacheLocked()
+    }
+
+    func markPortraitCacheAttemptComplete(_ mediaItemID: String, frameCount: Int) throws {
+        try performIngestSync {
+            guard !isPortraitCached(mediaItemID) else { return }
+            var state = try database.fetchIndexState(forMediaItemID: mediaItemID)
+                ?? MediaIndexState(mediaItemID: mediaItemID)
+            state.portraitCached = true
+            state.lastIndexedAt = Date()
+            state.frameCount = frameCount
+            try database.upsertIndexState(state)
+            notifyChange(debounced: batchIngestDepth > 0)
+        }
+    }
+
+    /// 阶段二：从已缓存头像裁切做人脸识别（无需重扫视频）。
+    func recognizeFromPortraitCache(for mediaItem: MediaItem) throws {
+        guard PersonLibraryPreferences.faceRecognitionEnabled else { return }
+        guard !isMediaIndexed(mediaItem.id) else { return }
+
+        let slots = PortraitCacheStore.loadFaceSlots(for: mediaItem.id)
+        guard !slots.isEmpty else { return }
+
+        var representatives: [VideoTrackRepresentative] = []
+        for slot in slots {
+            guard let crop = UIImage(contentsOfFile: slot.portraitPath)?.cgImage else { continue }
+            let metrics = FaceQualityGate.Metrics(
+                blurScore: 0.5,
+                poseYaw: 0,
+                posePitch: 0,
+                widthFractionOfShortEdge: 0.5,
+                faceScore: slot.qualityScore,
+                qualityComposite: slot.qualityScore,
+                missingLandmarkCount: 0
+            )
+            let observation = try FaceEmbeddingPipeline.processPortraitCrop(
+                portraitCGImage: crop,
+                originalBoundingBox: slot.faceBoundingBox,
+                timestamp: slot.timestamp,
+                qualityMetrics: metrics,
+                bucketIndex: 0
+            )
+            representatives.append(
+                VideoTrackRepresentative(
+                    trackID: slot.slotID,
+                    mediaItemID: mediaItem.id,
+                    bestObservation: observation,
+                    hitCount: 1,
+                    screenTime: 0,
+                    firstTimestamp: slot.timestamp,
+                    lastTimestamp: slot.timestamp
+                )
+            )
+        }
+        guard !representatives.isEmpty else { return }
+
+        try finalizeVideoIdentity(
+            for: mediaItem,
+            representatives: representatives,
+            sampledFrameCount: 0,
+            path: .background
+        )
+    }
+
+    /// Feed 能否展示至少一个可读头像（含 draft 裁切图）。
     func hasDisplayableAvatar(for mediaItemID: String) -> Bool {
-        guard let groups = try? feedPersonAvatarGroups(for: mediaItemID) else { return false }
-        return groups.confirmed.contains { $0.image != nil }
-            || groups.proposed.contains { $0.image != nil }
+        if hasPortraitCacheContent(for: mediaItemID) { return true }
+        guard let entries = try? feedPersonAvatarEntries(for: mediaItemID) else { return false }
+        return entries.contains { $0.image != nil }
+    }
+
+    /// DB 标记已缓存但 portrait-cache 文件缺失（例如无脸仍被 mark complete）。
+    func hasMissingPortraitCacheFiles(for mediaItemID: String) -> Bool {
+        guard (try? indexState(for: mediaItemID)?.portraitCached) == true else { return false }
+        return PortraitCacheStore.loadManifest(for: mediaItemID) == nil
     }
 
     /// 库里有头像路径但磁盘文件已丢失（例如旧 Caches 被系统清理）。
@@ -807,7 +1448,13 @@ final class PersonLibraryStore {
             for record in records where !record.portraitSquarePath.isEmpty {
                 deletePortraitFile(at: record.portraitSquarePath)
             }
+            for record in records {
+                if let chipPath = record.alignedChipPath, !chipPath.isEmpty {
+                    AlignedChipStore.delete(at: chipPath)
+                }
+            }
             try database.deleteMediaAppearances(forMediaItemID: mediaItemID)
+            PortraitCacheStore.delete(for: mediaItemID)
             try database.deleteIndexState(forMediaItemID: mediaItemID)
 
             let affectedPersonIDs = Set(records.compactMap(\.personID))
@@ -934,6 +1581,7 @@ final class PersonLibraryStore {
         let state = MediaIndexState(
             mediaItemID: mediaItemID,
             isIndexed: true,
+            portraitCached: isPortraitCached(mediaItemID),
             lastIndexedAt: Date(),
             frameCount: frameCount
         )
@@ -952,6 +1600,7 @@ final class PersonLibraryStore {
             let state = MediaIndexState(
                 mediaItemID: mediaItemID,
                 isIndexed: true,
+                portraitCached: isPortraitCached(mediaItemID),
                 lastIndexedAt: Date(),
                 frameCount: frameCount
             )
@@ -962,7 +1611,7 @@ final class PersonLibraryStore {
     }
 
     func unindexedMediaItemIDs(from candidates: [String]) throws -> [String] {
-        try database.fetchUnindexedMediaItemIDs(from: candidates)
+        try unprocessedMediaItemIDs(from: candidates)
     }
 
     // MARK: - Private
@@ -1123,6 +1772,10 @@ final class PersonLibraryStore {
         let root = portraitRootURL()
         if !fileManager.fileExists(atPath: root.path) {
             try? fileManager.createDirectory(at: root, withIntermediateDirectories: true)
+        }
+        let chipRoot = PersonLibraryStorage.alignedChipRootURL
+        if !fileManager.fileExists(atPath: chipRoot.path) {
+            try? fileManager.createDirectory(at: chipRoot, withIntermediateDirectories: true)
         }
     }
 

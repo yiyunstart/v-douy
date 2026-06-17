@@ -1,0 +1,12 @@
+{
+  "inputWidth": 192,
+  "inputHeight": 192,
+  "mean": 127.5,
+  "std": 128.0,
+  "landmarkCount": 106,
+  "sourceOnnx": "buffalo_l/2d106det.onnx",
+  "coremlInputName": "data",
+  "coremlOutputNames": [
+    "linear_0"
+  ]
+}

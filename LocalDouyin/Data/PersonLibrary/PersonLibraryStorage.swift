@@ -21,6 +21,22 @@ enum PersonLibraryStorage {
         libraryDirectory.appendingPathComponent(portraitFolderName, isDirectory: true)
     }
 
+    static var alignedChipRootURL: URL {
+        libraryDirectory.appendingPathComponent("aligned-chips", isDirectory: true)
+    }
+
+    static var portraitCacheRootURL: URL {
+        libraryDirectory.appendingPathComponent("portrait-cache", isDirectory: true)
+    }
+
+    static var embeddingIndexDirectoryURL: URL {
+        libraryDirectory.appendingPathComponent("embedding_index", isDirectory: true)
+    }
+
+    static var embeddingIndexURL: URL {
+        embeddingIndexDirectoryURL.appendingPathComponent("hnsw_cosine_512.bin", isDirectory: false)
+    }
+
     static var legacyDatabaseURL: URL {
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first!
         return caches.appendingPathComponent(legacyDatabaseName, isDirectory: false)

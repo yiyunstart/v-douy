@@ -85,13 +85,28 @@ final class ThumbnailPipeline {
         around index: Int,
         size: CGSize,
         metadataProvider: VideoDisplayMetadataProviding,
-        radius: Int = 2
+        radius: Int = FeedScrollTuning.thumbnailPrefetchRadius
     ) {
         guard !items.isEmpty else { return }
-        for offset in -radius...radius {
+        let indices = (-radius...radius).compactMap { offset -> Int? in
             let target = index + offset
-            guard items.indices.contains(target) else { continue }
-            let item = items[target]
+            return items.indices.contains(target) ? target : nil
+        }
+        prefetch(items: items, indices: indices, size: size, metadataProvider: metadataProvider)
+    }
+
+    /// 由 `UICollectionViewDataSourcePrefetching` 或窗口预取调用。
+    func prefetch(
+        items: [MediaItem],
+        indices: [Int],
+        size: CGSize,
+        metadataProvider: VideoDisplayMetadataProviding
+    ) {
+        guard size.width > 0, size.height > 0 else { return }
+
+        for index in indices {
+            guard items.indices.contains(index) else { continue }
+            let item = items[index]
             let metadata = metadataProvider.metadata(for: item)
             loadThumbnail(for: item, size: size, displayMetadata: metadata) { _ in }
             if let profile = VisionAnalysisCache.shared.load(mediaItemID: item.id, item: item),

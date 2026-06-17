@@ -3,7 +3,7 @@
 	archiveVersion = 1;
 	classes = {
 	};
-	objectVersion = 56;
+	objectVersion = 60;
 	objects = {
 
 /* Begin PBXBuildFile section */
@@ -21,12 +21,8 @@
 		B1000000000000000000000F /* FeedLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000000F /* FeedLayout.swift */; };
 		B10000000000000000000010 /* FeedCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000010 /* FeedCell.swift */; };
 		B10000000000000000000011 /* FeedViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000011 /* FeedViewController.swift */; };
-		B10000000000000000000032 /* FeedPlaybackCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000032 /* FeedPlaybackCoordinator.swift */; };
-		B10000000000000000000033 /* FeedFocusResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000033 /* FeedFocusResolver.swift */; };
-		B10000000000000000000034 /* VideoDisplayMetadataProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000034 /* VideoDisplayMetadataProvider.swift */; };
 		B10000000000000000000012 /* SourceSelectionViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000012 /* SourceSelectionViewController.swift */; };
 		B10000000000000000000013 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000013 /* SettingsView.swift */; };
-		B1000000000000000000002B /* SourceSelectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000002B /* SourceSelectionView.swift */; };
 		B10000000000000000000014 /* SettingsViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000014 /* SettingsViewController.swift */; };
 		B10000000000000000000017 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000017 /* Assets.xcassets */; };
 		B10000000000000000000018 /* FocusIndexController.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000018 /* FocusIndexController.swift */; };
@@ -40,10 +36,6 @@
 		B10000000000000000000020 /* AppAppearance.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000020 /* AppAppearance.swift */; };
 		B10000000000000000000021 /* PlaybackPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000021 /* PlaybackPreferences.swift */; };
 		B10000000000000000000022 /* FavoriteStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000022 /* FavoriteStore.swift */; };
-		B1000000000000000000002C /* SourceEnablementStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000002C /* SourceEnablementStore.swift */; };
-		B1000000000000000000002E /* VideoDisplayMetadata.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000002E /* VideoDisplayMetadata.swift */; };
-		B1000000000000000000002F /* VideoAspectCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000002F /* VideoAspectCache.swift */; };
-		B10000000000000000000030 /* VideoMetadataProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000030 /* VideoMetadataProbe.swift */; };
 		B10000000000000000000023 /* PlayHistoryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000023 /* PlayHistoryStore.swift */; };
 		B10000000000000000000024 /* PlaybackEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000024 /* PlaybackEngine.swift */; };
 		B10000000000000000000025 /* ThumbnailDiskCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000025 /* ThumbnailDiskCache.swift */; };
@@ -52,8 +44,16 @@
 		B10000000000000000000028 /* PrewarmPipelineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000028 /* PrewarmPipelineTests.swift */; };
 		B10000000000000000000029 /* PlayHistoryStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000029 /* PlayHistoryStoreTests.swift */; };
 		B1000000000000000000002A /* PlaylistTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000002A /* PlaylistTests.swift */; };
+		B1000000000000000000002B /* SourceSelectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000002B /* SourceSelectionView.swift */; };
+		B1000000000000000000002C /* SourceEnablementStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000002C /* SourceEnablementStore.swift */; };
 		B1000000000000000000002D /* SourceEnablementStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000002D /* SourceEnablementStoreTests.swift */; };
+		B1000000000000000000002E /* VideoDisplayMetadata.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000002E /* VideoDisplayMetadata.swift */; };
+		B1000000000000000000002F /* VideoAspectCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000002F /* VideoAspectCache.swift */; };
+		B10000000000000000000030 /* VideoMetadataProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000030 /* VideoMetadataProbe.swift */; };
 		B10000000000000000000031 /* VideoDisplayMetadataTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000031 /* VideoDisplayMetadataTests.swift */; };
+		B10000000000000000000032 /* FeedPlaybackCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000032 /* FeedPlaybackCoordinator.swift */; };
+		B10000000000000000000033 /* FeedFocusResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000033 /* FeedFocusResolver.swift */; };
+		B10000000000000000000034 /* VideoDisplayMetadataProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000034 /* VideoDisplayMetadataProvider.swift */; };
 		B10000000000000000000035 /* FeedFocusResolverTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000035 /* FeedFocusResolverTests.swift */; };
 		B10000000000000000000036 /* PersonLibraryModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000036 /* PersonLibraryModels.swift */; };
 		B10000000000000000000037 /* PersonLibraryPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000037 /* PersonLibraryPreferences.swift */; };
@@ -72,7 +72,6 @@
 		B10000000000000000000044 /* PersonLibraryBackgroundTask.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000044 /* PersonLibraryBackgroundTask.swift */; };
 		B10000000000000000000045 /* AIGeneratedBadge.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000045 /* AIGeneratedBadge.swift */; };
 		B10000000000000000000046 /* PersonMergeServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000046 /* PersonMergeServiceTests.swift */; };
-		B10000000000000000000051 /* FaceEmbeddingServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000051 /* FaceEmbeddingServiceTests.swift */; };
 		B10000000000000000000047 /* PersonPortraitArchiveTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000047 /* PersonPortraitArchiveTests.swift */; };
 		B10000000000000000000048 /* PersonLibraryDiagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000048 /* PersonLibraryDiagnostics.swift */; };
 		B10000000000000000000049 /* PersonLibraryMatchingSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000049 /* PersonLibraryMatchingSettingsView.swift */; };
@@ -81,11 +80,12 @@
 		B1000000000000000000004C /* FaceAlignmentService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000004C /* FaceAlignmentService.swift */; };
 		B1000000000000000000004D /* ArcFaceMBF.mlpackage in Resources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000004D /* ArcFaceMBF.mlpackage */; };
 		B1000000000000000000004E /* InspireFaceEmbeddingEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000004E /* InspireFaceEmbeddingEngine.swift */; };
+		B1000000000000000000004F /* InspireFacePikachu in Resources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000004F /* InspireFacePikachu */; };
+		B10000000000000000000051 /* FaceEmbeddingServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000051 /* FaceEmbeddingServiceTests.swift */; };
 		B10000000000000000000052 /* FaceModelBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000052 /* FaceModelBundle.swift */; };
 		B10000000000000000000053 /* PersonLibraryStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000053 /* PersonLibraryStorage.swift */; };
 		B10000000000000000000054 /* PersonDanmakuService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000054 /* PersonDanmakuService.swift */; };
 		B10000000000000000000055 /* DanmakuOverlayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000055 /* DanmakuOverlayView.swift */; };
-		B1000000000000000000004F /* InspireFacePikachu in Resources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000004F /* InspireFacePikachu */; };
 		B10000000000000000000056 /* PersonDanmakuTemplates.json in Resources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000056 /* PersonDanmakuTemplates.json */; };
 		B10000000000000000000058 /* BodyPoseCoordinateMapper.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000058 /* BodyPoseCoordinateMapper.swift */; };
 		B10000000000000000000064 /* BodyPoseCoordinateMapperTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000064 /* BodyPoseCoordinateMapperTests.swift */; };
@@ -115,21 +115,24 @@
 		B1000000000000000000007F /* VisionLabEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000007F /* VisionLabEngine.swift */; };
 		B10000000000000000000080 /* VisionLabOverlayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000080 /* VisionLabOverlayView.swift */; };
 		B10000000000000000000081 /* VisionLabHUDView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000081 /* VisionLabHUDView.swift */; };
-		B10000000000000000000085 /* VisionLabBodyEffectGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000085 /* VisionLabBodyEffectGeometry.swift */; };
-		B10000000000000000000084 /* VisionLabFaceEffectGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000084 /* VisionLabFaceEffectGeometry.swift */; };
 		B10000000000000000000082 /* VisionLabSettingsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000082 /* VisionLabSettingsSection.swift */; };
+		B10000000000000000000084 /* VisionLabFaceEffectGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000084 /* VisionLabFaceEffectGeometry.swift */; };
+		B10000000000000000000085 /* VisionLabBodyEffectGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000085 /* VisionLabBodyEffectGeometry.swift */; };
 		B10000000000000000000086 /* ContentSafetyModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000086 /* ContentSafetyModels.swift */; };
-		B10000000000000000000094 /* ContentSafetyLabelLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000094 /* ContentSafetyLabelLayout.swift */; };
-		B10000000000000000000095 /* ContentSafetyNestedBoxFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000095 /* ContentSafetyNestedBoxFilter.swift */; };
-		B10000000000000000000097 /* ContentSafetyHighlightGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000097 /* ContentSafetyHighlightGeometry.swift */; };
-		B10000000000000000000096 /* ContentSafetyNestedBoxFilterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000096 /* ContentSafetyNestedBoxFilterTests.swift */; };
 		B10000000000000000000087 /* ContentSafetyPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000087 /* ContentSafetyPreferences.swift */; };
 		B1000000000000000000008A /* ContentSafetyEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000008A /* ContentSafetyEngine.swift */; };
-		B10000000000000000000093 /* ContentSafetyDetectionTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000093 /* ContentSafetyDetectionTracker.swift */; };
 		B1000000000000000000008B /* ContentSafetyOverlayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000008B /* ContentSafetyOverlayView.swift */; };
 		B1000000000000000000008C /* ContentSafetySettingsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000008C /* ContentSafetySettingsSection.swift */; };
 		B1000000000000000000008E /* NudeNetModelBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000008E /* NudeNetModelBundle.swift */; };
 		B1000000000000000000008F /* NudeNetDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000008F /* NudeNetDetector.swift */; };
+		B10000000000000000000090 /* NudeNet320n.onnx in Resources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000090 /* NudeNet320n.onnx */; };
+		B10000000000000000000091 /* NudeNetNMS.onnx in Resources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000091 /* NudeNetNMS.onnx */; };
+		B10000000000000000000092 /* onnxruntime in Frameworks */ = {isa = PBXBuildFile; productRef = S10000000000000000000001 /* onnxruntime */; };
+		B10000000000000000000093 /* ContentSafetyDetectionTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000093 /* ContentSafetyDetectionTracker.swift */; };
+		B10000000000000000000094 /* ContentSafetyLabelLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000094 /* ContentSafetyLabelLayout.swift */; };
+		B10000000000000000000095 /* ContentSafetyNestedBoxFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000095 /* ContentSafetyNestedBoxFilter.swift */; };
+		B10000000000000000000096 /* ContentSafetyNestedBoxFilterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000096 /* ContentSafetyNestedBoxFilterTests.swift */; };
+		B10000000000000000000097 /* ContentSafetyHighlightGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000097 /* ContentSafetyHighlightGeometry.swift */; };
 		B100000000000000000000A0 /* HighlightExcerptPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000A0 /* HighlightExcerptPreferences.swift */; };
 		B100000000000000000000A1 /* HighlightExcerptWindowSelector.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000A1 /* HighlightExcerptWindowSelector.swift */; };
 		B100000000000000000000A2 /* HighlightExcerptController.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000A2 /* HighlightExcerptController.swift */; };
@@ -163,13 +166,78 @@
 		B100000000000000000000C8 /* PlaybackCachePreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000C8 /* PlaybackCachePreferences.swift */; };
 		B100000000000000000000C9 /* VisionAnalysisPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000C9 /* VisionAnalysisPreferences.swift */; };
 		B100000000000000000000CA /* PlaybackCacheSettingsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000CA /* PlaybackCacheSettingsSection.swift */; };
-		B10000000000000000000090 /* NudeNet320n.onnx in Resources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000090 /* NudeNet320n.onnx */; };
-		B10000000000000000000091 /* NudeNetNMS.onnx in Resources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000091 /* NudeNetNMS.onnx */; };
-		B10000000000000000000092 /* onnxruntime in Frameworks */ = {isa = PBXBuildFile; productRef = S10000000000000000000001 /* onnxruntime */; };
+		B100000000000000000000CB /* VideoTrackModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000CB /* VideoTrackModels.swift */; };
+		B100000000000000000000CC /* PersonIdentityResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000CC /* PersonIdentityResolver.swift */; };
+		B100000000000000000000CD /* ProtagonistScorer.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000CD /* ProtagonistScorer.swift */; };
+		B100000000000000000000CE /* AlignedChipStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000CE /* AlignedChipStore.swift */; };
+		B100000000000000000000CF /* FaceQualityGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000CF /* FaceQualityGate.swift */; };
+		B100000000000000000000D0 /* FaceEmbeddingPipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000D0 /* FaceEmbeddingPipeline.swift */; };
+		B100000000000000000000D1 /* LightFaceTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000D1 /* LightFaceTracker.swift */; };
+		B100000000000000000000D2 /* VideoFaceClusterer.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000D2 /* VideoFaceClusterer.swift */; };
+		B100000000000000000000D3 /* VideoFaceSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000D3 /* VideoFaceSession.swift */; };
+		B100000000000000000000D4 /* PersonEmbeddingIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000D4 /* PersonEmbeddingIndex.swift */; };
+		B100000000000000000000D6 /* PersonEmbeddingIndexBridge.mm in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000D6 /* PersonEmbeddingIndexBridge.mm */; };
+		B100000000000000000000D7 /* PersonFeedbackStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000D7 /* PersonFeedbackStore.swift */; };
+		B100000000000000000000D8 /* HDBSCANClusterer.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000D8 /* HDBSCANClusterer.swift */; };
+		B100000000000000000000D9 /* ChineseWhispers.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000D9 /* ChineseWhispers.swift */; };
+		B100000000000000000000DA /* PersonGraphClusteringService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000DA /* PersonGraphClusteringService.swift */; };
+		B100000000000000000000DB /* PersonLibraryEvaluation.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000DB /* PersonLibraryEvaluation.swift */; };
+		B100000000000000000000DC /* FaceDetectorProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000DC /* FaceDetectorProtocol.swift */; };
+		B100000000000000000000DD /* VisionFaceDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000DD /* VisionFaceDetector.swift */; };
+		B100000000000000000000DE /* PersonLibraryDiagnosticsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000DE /* PersonLibraryDiagnosticsView.swift */; };
+		B100000000000000000000DF /* PersonLibraryGoldenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000DF /* PersonLibraryGoldenTests.swift */; };
+		B100000000000000000000E0 /* SCRFCFaceDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000E0 /* SCRFCFaceDetector.swift */; };
+		B100000000000000000000E1 /* SCRFDPostProcessor.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000E1 /* SCRFDPostProcessor.swift */; };
+		B100000000000000000000E2 /* SCRFD500m.mlpackage in Resources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000E2 /* SCRFD500m.mlpackage */; };
+		B100000000000000000000E3 /* scrfd500m_meta.json in Resources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000E3 /* scrfd500m_meta.json */; };
+		B100000000000000000000E4 /* PersonLibraryGoldenBaseline.json in Resources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000E4 /* PersonLibraryGoldenBaseline.json */; };
+		B100000000000000000000E5 /* ArcFaceR50.mlpackage in Resources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000E5 /* ArcFaceR50.mlpackage */; };
+		B100000000000000000000E6 /* arcface_r50_meta.json in Resources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000E6 /* arcface_r50_meta.json */; };
+		B100000000000000000000EB /* SCRFDCoreMLFaceDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000EB /* SCRFDCoreMLFaceDetector.swift */; };
+		B100000000000000000000EC /* BuffaloLLandmark106Engine.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000EC /* BuffaloLLandmark106Engine.swift */; };
+		B100000000000000000000ED /* BuffaloLGenderAgeEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000ED /* BuffaloLGenderAgeEngine.swift */; };
+		B100000000000000000000EE /* BuffaloLExperimentalEnricher.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000EE /* BuffaloLExperimentalEnricher.swift */; };
+		B100000000000000000000EF /* SCRFD10G.mlpackage in Resources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000EF /* SCRFD10G.mlpackage */; };
+		B100000000000000000000F0 /* scrfd10g_meta.json in Resources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000F0 /* scrfd10g_meta.json */; };
+		B100000000000000000000F1 /* Landmark106.mlpackage in Resources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000F1 /* Landmark106.mlpackage */; };
+		B100000000000000000000F2 /* landmark106_meta.json in Resources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000F2 /* landmark106_meta.json */; };
+		B100000000000000000000F3 /* GenderAge.mlpackage in Resources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000F3 /* GenderAge.mlpackage */; };
+		B100000000000000000000F4 /* genderage_meta.json in Resources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000F4 /* genderage_meta.json */; };
+		B100000000000000000000F5 /* PersonFeedProfileSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000F5 /* PersonFeedProfileSheet.swift */; };
+		B100000000000000000000F6 /* FaceAlignmentServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000F6 /* FaceAlignmentServiceTests.swift */; };
+		B100000000000000000000F7 /* PortraitCacheStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000F7 /* PortraitCacheStore.swift */; };
+		B100000000000000000000F8 /* PortraitCachingPipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000F8 /* PortraitCachingPipeline.swift */; };
+		B100000000000000000000F9 /* PortraitCacheSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000F9 /* PortraitCacheSession.swift */; };
+		B100000000000000000000FA /* FeedScrollTuning.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000FA /* FeedScrollTuning.swift */; };
+		B100000000000000000000FB /* FeedLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000FB /* FeedLayoutTests.swift */; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		P10000000000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A10000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = D10000000000000000000001;
+			remoteInfo = LocalDouyin;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		C10000000000000000000006 /* Embed Frameworks */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 10;
+			files = (
+			);
+			name = "Embed Frameworks";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		E10000000000000000000001 /* LocalDouyin.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LocalDouyin.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		E10000000000000000000002 /* LocalDouyinTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LocalDouyinTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		F10000000000000000000001 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		F10000000000000000000002 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		F10000000000000000000003 /* MainTabBarController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainTabBarController.swift; sourceTree = "<group>"; };
@@ -184,12 +252,8 @@
 		F1000000000000000000000F /* FeedLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedLayout.swift; sourceTree = "<group>"; };
 		F10000000000000000000010 /* FeedCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedCell.swift; sourceTree = "<group>"; };
 		F10000000000000000000011 /* FeedViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedViewController.swift; sourceTree = "<group>"; };
-		F10000000000000000000032 /* FeedPlaybackCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedPlaybackCoordinator.swift; sourceTree = "<group>"; };
-		F10000000000000000000033 /* FeedFocusResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedFocusResolver.swift; sourceTree = "<group>"; };
-		F10000000000000000000034 /* VideoDisplayMetadataProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoDisplayMetadataProvider.swift; sourceTree = "<group>"; };
 		F10000000000000000000012 /* SourceSelectionViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceSelectionViewController.swift; sourceTree = "<group>"; };
 		F10000000000000000000013 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
-		F1000000000000000000002B /* SourceSelectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceSelectionView.swift; sourceTree = "<group>"; };
 		F10000000000000000000014 /* SettingsViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsViewController.swift; sourceTree = "<group>"; };
 		F10000000000000000000017 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		F10000000000000000000018 /* FocusIndexController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusIndexController.swift; sourceTree = "<group>"; };
@@ -203,21 +267,24 @@
 		F10000000000000000000020 /* AppAppearance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppAppearance.swift; sourceTree = "<group>"; };
 		F10000000000000000000021 /* PlaybackPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackPreferences.swift; sourceTree = "<group>"; };
 		F10000000000000000000022 /* FavoriteStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FavoriteStore.swift; sourceTree = "<group>"; };
-		F1000000000000000000002C /* SourceEnablementStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceEnablementStore.swift; sourceTree = "<group>"; };
-		F1000000000000000000002E /* VideoDisplayMetadata.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoDisplayMetadata.swift; sourceTree = "<group>"; };
-		F1000000000000000000002F /* VideoAspectCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoAspectCache.swift; sourceTree = "<group>"; };
-		F10000000000000000000030 /* VideoMetadataProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoMetadataProbe.swift; sourceTree = "<group>"; };
 		F10000000000000000000023 /* PlayHistoryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayHistoryStore.swift; sourceTree = "<group>"; };
 		F10000000000000000000024 /* PlaybackEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackEngine.swift; sourceTree = "<group>"; };
 		F10000000000000000000025 /* ThumbnailDiskCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThumbnailDiskCache.swift; sourceTree = "<group>"; };
 		F10000000000000000000026 /* ChangePublisher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChangePublisher.swift; sourceTree = "<group>"; };
-		E10000000000000000000002 /* LocalDouyinTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LocalDouyinTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		F10000000000000000000027 /* FocusIndexControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusIndexControllerTests.swift; sourceTree = "<group>"; };
 		F10000000000000000000028 /* PrewarmPipelineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrewarmPipelineTests.swift; sourceTree = "<group>"; };
 		F10000000000000000000029 /* PlayHistoryStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayHistoryStoreTests.swift; sourceTree = "<group>"; };
 		F1000000000000000000002A /* PlaylistTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaylistTests.swift; sourceTree = "<group>"; };
+		F1000000000000000000002B /* SourceSelectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceSelectionView.swift; sourceTree = "<group>"; };
+		F1000000000000000000002C /* SourceEnablementStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceEnablementStore.swift; sourceTree = "<group>"; };
 		F1000000000000000000002D /* SourceEnablementStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceEnablementStoreTests.swift; sourceTree = "<group>"; };
+		F1000000000000000000002E /* VideoDisplayMetadata.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoDisplayMetadata.swift; sourceTree = "<group>"; };
+		F1000000000000000000002F /* VideoAspectCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoAspectCache.swift; sourceTree = "<group>"; };
+		F10000000000000000000030 /* VideoMetadataProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoMetadataProbe.swift; sourceTree = "<group>"; };
 		F10000000000000000000031 /* VideoDisplayMetadataTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoDisplayMetadataTests.swift; sourceTree = "<group>"; };
+		F10000000000000000000032 /* FeedPlaybackCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedPlaybackCoordinator.swift; sourceTree = "<group>"; };
+		F10000000000000000000033 /* FeedFocusResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedFocusResolver.swift; sourceTree = "<group>"; };
+		F10000000000000000000034 /* VideoDisplayMetadataProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoDisplayMetadataProvider.swift; sourceTree = "<group>"; };
 		F10000000000000000000035 /* FeedFocusResolverTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedFocusResolverTests.swift; sourceTree = "<group>"; };
 		F10000000000000000000036 /* PersonLibraryModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonLibraryModels.swift; sourceTree = "<group>"; };
 		F10000000000000000000037 /* PersonLibraryPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonLibraryPreferences.swift; sourceTree = "<group>"; };
@@ -236,7 +303,6 @@
 		F10000000000000000000044 /* PersonLibraryBackgroundTask.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonLibraryBackgroundTask.swift; sourceTree = "<group>"; };
 		F10000000000000000000045 /* AIGeneratedBadge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIGeneratedBadge.swift; sourceTree = "<group>"; };
 		F10000000000000000000046 /* PersonMergeServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonMergeServiceTests.swift; sourceTree = "<group>"; };
-		F10000000000000000000051 /* FaceEmbeddingServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceEmbeddingServiceTests.swift; sourceTree = "<group>"; };
 		F10000000000000000000047 /* PersonPortraitArchiveTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonPortraitArchiveTests.swift; sourceTree = "<group>"; };
 		F10000000000000000000048 /* PersonLibraryDiagnostics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonLibraryDiagnostics.swift; sourceTree = "<group>"; };
 		F10000000000000000000049 /* PersonLibraryMatchingSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonLibraryMatchingSettingsView.swift; sourceTree = "<group>"; };
@@ -246,6 +312,12 @@
 		F1000000000000000000004D /* ArcFaceMBF.mlpackage */ = {isa = PBXFileReference; lastKnownFileType = folder.mlpackage; path = ArcFaceMBF.mlpackage; sourceTree = "<group>"; };
 		F1000000000000000000004E /* InspireFaceEmbeddingEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InspireFaceEmbeddingEngine.swift; sourceTree = "<group>"; };
 		F1000000000000000000004F /* InspireFacePikachu */ = {isa = PBXFileReference; lastKnownFileType = archive; path = InspireFacePikachu; sourceTree = "<group>"; };
+		F10000000000000000000050 /* LocalDouyin-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "LocalDouyin-Bridging-Header.h"; sourceTree = "<group>"; };
+		F10000000000000000000051 /* FaceEmbeddingServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceEmbeddingServiceTests.swift; sourceTree = "<group>"; };
+		F10000000000000000000052 /* FaceModelBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceModelBundle.swift; sourceTree = "<group>"; };
+		F10000000000000000000053 /* PersonLibraryStorage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonLibraryStorage.swift; sourceTree = "<group>"; };
+		F10000000000000000000054 /* PersonDanmakuService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonDanmakuService.swift; sourceTree = "<group>"; };
+		F10000000000000000000055 /* DanmakuOverlayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DanmakuOverlayView.swift; sourceTree = "<group>"; };
 		F10000000000000000000056 /* PersonDanmakuTemplates.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = PersonDanmakuTemplates.json; sourceTree = "<group>"; };
 		F10000000000000000000058 /* BodyPoseCoordinateMapper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BodyPoseCoordinateMapper.swift; sourceTree = "<group>"; };
 		F10000000000000000000064 /* BodyPoseCoordinateMapperTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BodyPoseCoordinateMapperTests.swift; sourceTree = "<group>"; };
@@ -267,8 +339,6 @@
 		F10000000000000000000077 /* VisionLabVisualTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisionLabVisualTheme.swift; sourceTree = "<group>"; };
 		F10000000000000000000078 /* VisionLabModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisionLabModels.swift; sourceTree = "<group>"; };
 		F10000000000000000000079 /* VisionLabSkeletonTopology.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisionLabSkeletonTopology.swift; sourceTree = "<group>"; };
-		F10000000000000000000085 /* VisionLabBodyEffectGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisionLabBodyEffectGeometry.swift; sourceTree = "<group>"; };
-		F10000000000000000000084 /* VisionLabFaceEffectGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisionLabFaceEffectGeometry.swift; sourceTree = "<group>"; };
 		F1000000000000000000007A /* VisionLabRuleActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisionLabRuleActions.swift; sourceTree = "<group>"; };
 		F1000000000000000000007B /* VisionLabCoordinateMapper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisionLabCoordinateMapper.swift; sourceTree = "<group>"; };
 		F1000000000000000000007C /* VisionLabDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisionLabDetector.swift; sourceTree = "<group>"; };
@@ -278,19 +348,22 @@
 		F10000000000000000000080 /* VisionLabOverlayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisionLabOverlayView.swift; sourceTree = "<group>"; };
 		F10000000000000000000081 /* VisionLabHUDView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisionLabHUDView.swift; sourceTree = "<group>"; };
 		F10000000000000000000082 /* VisionLabSettingsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisionLabSettingsSection.swift; sourceTree = "<group>"; };
-		F10000000000000000000083 /* ExerciseClassifier.mlmodel */ = {isa = PBXFileReference; lastKnownFileType = file.mlmodel; path = ExerciseClassifier.mlmodel; sourceTree = "<group>"; };
+		F10000000000000000000084 /* VisionLabFaceEffectGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisionLabFaceEffectGeometry.swift; sourceTree = "<group>"; };
+		F10000000000000000000085 /* VisionLabBodyEffectGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisionLabBodyEffectGeometry.swift; sourceTree = "<group>"; };
 		F10000000000000000000086 /* ContentSafetyModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentSafetyModels.swift; sourceTree = "<group>"; };
-		F10000000000000000000094 /* ContentSafetyLabelLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentSafetyLabelLayout.swift; sourceTree = "<group>"; };
-		F10000000000000000000095 /* ContentSafetyNestedBoxFilter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentSafetyNestedBoxFilter.swift; sourceTree = "<group>"; };
-		F10000000000000000000097 /* ContentSafetyHighlightGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentSafetyHighlightGeometry.swift; sourceTree = "<group>"; };
-		F10000000000000000000096 /* ContentSafetyNestedBoxFilterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentSafetyNestedBoxFilterTests.swift; sourceTree = "<group>"; };
 		F10000000000000000000087 /* ContentSafetyPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentSafetyPreferences.swift; sourceTree = "<group>"; };
 		F1000000000000000000008A /* ContentSafetyEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentSafetyEngine.swift; sourceTree = "<group>"; };
-		F10000000000000000000093 /* ContentSafetyDetectionTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentSafetyDetectionTracker.swift; sourceTree = "<group>"; };
 		F1000000000000000000008B /* ContentSafetyOverlayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentSafetyOverlayView.swift; sourceTree = "<group>"; };
 		F1000000000000000000008C /* ContentSafetySettingsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentSafetySettingsSection.swift; sourceTree = "<group>"; };
 		F1000000000000000000008E /* NudeNetModelBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NudeNetModelBundle.swift; sourceTree = "<group>"; };
 		F1000000000000000000008F /* NudeNetDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NudeNetDetector.swift; sourceTree = "<group>"; };
+		F10000000000000000000090 /* NudeNet320n.onnx */ = {isa = PBXFileReference; lastKnownFileType = file; path = NudeNet320n.onnx; sourceTree = "<group>"; };
+		F10000000000000000000091 /* NudeNetNMS.onnx */ = {isa = PBXFileReference; lastKnownFileType = file; path = NudeNetNMS.onnx; sourceTree = "<group>"; };
+		F10000000000000000000093 /* ContentSafetyDetectionTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentSafetyDetectionTracker.swift; sourceTree = "<group>"; };
+		F10000000000000000000094 /* ContentSafetyLabelLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentSafetyLabelLayout.swift; sourceTree = "<group>"; };
+		F10000000000000000000095 /* ContentSafetyNestedBoxFilter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentSafetyNestedBoxFilter.swift; sourceTree = "<group>"; };
+		F10000000000000000000096 /* ContentSafetyNestedBoxFilterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentSafetyNestedBoxFilterTests.swift; sourceTree = "<group>"; };
+		F10000000000000000000097 /* ContentSafetyHighlightGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentSafetyHighlightGeometry.swift; sourceTree = "<group>"; };
 		F100000000000000000000A0 /* HighlightExcerptPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HighlightExcerptPreferences.swift; sourceTree = "<group>"; };
 		F100000000000000000000A1 /* HighlightExcerptWindowSelector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HighlightExcerptWindowSelector.swift; sourceTree = "<group>"; };
 		F100000000000000000000A2 /* HighlightExcerptController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HighlightExcerptController.swift; sourceTree = "<group>"; };
@@ -324,37 +397,52 @@
 		F100000000000000000000C8 /* PlaybackCachePreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackCachePreferences.swift; sourceTree = "<group>"; };
 		F100000000000000000000C9 /* VisionAnalysisPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisionAnalysisPreferences.swift; sourceTree = "<group>"; };
 		F100000000000000000000CA /* PlaybackCacheSettingsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackCacheSettingsSection.swift; sourceTree = "<group>"; };
-		F10000000000000000000090 /* NudeNet320n.onnx */ = {isa = PBXFileReference; lastKnownFileType = file; path = NudeNet320n.onnx; sourceTree = "<group>"; };
-		F10000000000000000000091 /* NudeNetNMS.onnx */ = {isa = PBXFileReference; lastKnownFileType = file; path = NudeNetNMS.onnx; sourceTree = "<group>"; };
-		F10000000000000000000050 /* LocalDouyin-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "LocalDouyin-Bridging-Header.h"; sourceTree = "<group>"; };
-		F10000000000000000000052 /* FaceModelBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceModelBundle.swift; sourceTree = "<group>"; };
-		F10000000000000000000053 /* PersonLibraryStorage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonLibraryStorage.swift; sourceTree = "<group>"; };
-		F10000000000000000000054 /* PersonDanmakuService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonDanmakuService.swift; sourceTree = "<group>"; };
-		F10000000000000000000055 /* DanmakuOverlayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DanmakuOverlayView.swift; sourceTree = "<group>"; };
+		F100000000000000000000CB /* VideoTrackModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoTrackModels.swift; sourceTree = "<group>"; };
+		F100000000000000000000CC /* PersonIdentityResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonIdentityResolver.swift; sourceTree = "<group>"; };
+		F100000000000000000000CD /* ProtagonistScorer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProtagonistScorer.swift; sourceTree = "<group>"; };
+		F100000000000000000000CE /* AlignedChipStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlignedChipStore.swift; sourceTree = "<group>"; };
+		F100000000000000000000CF /* FaceQualityGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceQualityGate.swift; sourceTree = "<group>"; };
+		F100000000000000000000D0 /* FaceEmbeddingPipeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceEmbeddingPipeline.swift; sourceTree = "<group>"; };
+		F100000000000000000000D1 /* LightFaceTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LightFaceTracker.swift; sourceTree = "<group>"; };
+		F100000000000000000000D2 /* VideoFaceClusterer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoFaceClusterer.swift; sourceTree = "<group>"; };
+		F100000000000000000000D3 /* VideoFaceSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoFaceSession.swift; sourceTree = "<group>"; };
+		F100000000000000000000D4 /* PersonEmbeddingIndex.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonEmbeddingIndex.swift; sourceTree = "<group>"; };
+		F100000000000000000000D5 /* PersonEmbeddingIndexBridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PersonEmbeddingIndexBridge.h; sourceTree = "<group>"; };
+		F100000000000000000000D6 /* PersonEmbeddingIndexBridge.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = PersonEmbeddingIndexBridge.mm; sourceTree = "<group>"; };
+		F100000000000000000000D7 /* PersonFeedbackStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonFeedbackStore.swift; sourceTree = "<group>"; };
+		F100000000000000000000D8 /* HDBSCANClusterer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HDBSCANClusterer.swift; sourceTree = "<group>"; };
+		F100000000000000000000D9 /* ChineseWhispers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChineseWhispers.swift; sourceTree = "<group>"; };
+		F100000000000000000000DA /* PersonGraphClusteringService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonGraphClusteringService.swift; sourceTree = "<group>"; };
+		F100000000000000000000DB /* PersonLibraryEvaluation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonLibraryEvaluation.swift; sourceTree = "<group>"; };
+		F100000000000000000000DC /* FaceDetectorProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceDetectorProtocol.swift; sourceTree = "<group>"; };
+		F100000000000000000000DD /* VisionFaceDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisionFaceDetector.swift; sourceTree = "<group>"; };
+		F100000000000000000000DE /* PersonLibraryDiagnosticsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonLibraryDiagnosticsView.swift; sourceTree = "<group>"; };
+		F100000000000000000000DF /* PersonLibraryGoldenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonLibraryGoldenTests.swift; sourceTree = "<group>"; };
+		F100000000000000000000E0 /* SCRFCFaceDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SCRFCFaceDetector.swift; sourceTree = "<group>"; };
+		F100000000000000000000E1 /* SCRFDPostProcessor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SCRFDPostProcessor.swift; sourceTree = "<group>"; };
+		F100000000000000000000E2 /* SCRFD500m.mlpackage */ = {isa = PBXFileReference; lastKnownFileType = folder.mlpackage; path = SCRFD500m.mlpackage; sourceTree = "<group>"; };
+		F100000000000000000000E3 /* scrfd500m_meta.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = scrfd500m_meta.json; sourceTree = "<group>"; };
+		F100000000000000000000E4 /* PersonLibraryGoldenBaseline.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = PersonLibraryGoldenBaseline.json; sourceTree = "<group>"; };
+		F100000000000000000000E5 /* ArcFaceR50.mlpackage */ = {isa = PBXFileReference; lastKnownFileType = folder.mlpackage; path = ArcFaceR50.mlpackage; sourceTree = "<group>"; };
+		F100000000000000000000E6 /* arcface_r50_meta.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = arcface_r50_meta.json; sourceTree = "<group>"; };
+		F100000000000000000000EB /* SCRFDCoreMLFaceDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SCRFDCoreMLFaceDetector.swift; sourceTree = "<group>"; };
+		F100000000000000000000EC /* BuffaloLLandmark106Engine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuffaloLLandmark106Engine.swift; sourceTree = "<group>"; };
+		F100000000000000000000ED /* BuffaloLGenderAgeEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuffaloLGenderAgeEngine.swift; sourceTree = "<group>"; };
+		F100000000000000000000EE /* BuffaloLExperimentalEnricher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuffaloLExperimentalEnricher.swift; sourceTree = "<group>"; };
+		F100000000000000000000EF /* SCRFD10G.mlpackage */ = {isa = PBXFileReference; lastKnownFileType = folder.mlpackage; path = SCRFD10G.mlpackage; sourceTree = "<group>"; };
+		F100000000000000000000F0 /* scrfd10g_meta.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = scrfd10g_meta.json; sourceTree = "<group>"; };
+		F100000000000000000000F1 /* Landmark106.mlpackage */ = {isa = PBXFileReference; lastKnownFileType = folder.mlpackage; path = Landmark106.mlpackage; sourceTree = "<group>"; };
+		F100000000000000000000F2 /* landmark106_meta.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = landmark106_meta.json; sourceTree = "<group>"; };
+		F100000000000000000000F3 /* GenderAge.mlpackage */ = {isa = PBXFileReference; lastKnownFileType = folder.mlpackage; path = GenderAge.mlpackage; sourceTree = "<group>"; };
+		F100000000000000000000F4 /* genderage_meta.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = genderage_meta.json; sourceTree = "<group>"; };
+		F100000000000000000000F5 /* PersonFeedProfileSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonFeedProfileSheet.swift; sourceTree = "<group>"; };
+		F100000000000000000000F6 /* FaceAlignmentServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceAlignmentServiceTests.swift; sourceTree = "<group>"; };
+		F100000000000000000000F7 /* PortraitCacheStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortraitCacheStore.swift; sourceTree = "<group>"; };
+		F100000000000000000000F8 /* PortraitCachingPipeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortraitCachingPipeline.swift; sourceTree = "<group>"; };
+		F100000000000000000000F9 /* PortraitCacheSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortraitCacheSession.swift; sourceTree = "<group>"; };
+		F100000000000000000000FA /* FeedScrollTuning.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedScrollTuning.swift; sourceTree = "<group>"; };
+		F100000000000000000000FB /* FeedLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedLayoutTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
-
-/* Begin PBXContainerItemProxy section */
-		P10000000000000000000001 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = A10000000000000000000001 /* Project object */;
-			proxyType = 1;
-			remoteGlobalIDString = D10000000000000000000001;
-			remoteInfo = LocalDouyin;
-		};
-/* End PBXContainerItemProxy section */
-
-/* Begin PBXCopyFilesBuildPhase section */
-		C10000000000000000000006 /* Embed Frameworks */ = {
-			isa = PBXCopyFilesBuildPhase;
-			buildActionMask = 2147483647;
-			dstPath = "";
-			dstSubfolderSpec = 10;
-			files = (
-			);
-			name = "Embed Frameworks";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		C10000000000000000000003 /* Frameworks */ = {
@@ -383,13 +471,6 @@
 				G10000000000000000000003 /* Products */,
 				G10000000000000000000068 /* ThirdParty */,
 			);
-			sourceTree = "<group>";
-		};
-		G10000000000000000000068 /* ThirdParty */ = {
-			isa = PBXGroup;
-			children = (
-			);
-			name = ThirdParty;
 			sourceTree = "<group>";
 		};
 		G10000000000000000000002 /* LocalDouyin */ = {
@@ -448,43 +529,6 @@
 			path = Domain;
 			sourceTree = "<group>";
 		};
-		G10000000000000000000036 /* PersonLibrary */ = {
-			isa = PBXGroup;
-			children = (
-				F10000000000000000000036 /* PersonLibraryModels.swift */,
-				F1000000000000000000003A /* PersonLibraryServices.swift */,
-				F10000000000000000000043 /* PersonAISuggestionService.swift */,
-				F10000000000000000000054 /* PersonDanmakuService.swift */,
-				F10000000000000000000074 /* PersonDanmakuBackend.swift */,
-				F10000000000000000000075 /* PersonAISuggestionBackend.swift */,
-				F10000000000000000000073 /* PersonPersonalityPolicy.swift */,
-			);
-			path = PersonLibrary;
-			sourceTree = "<group>";
-		};
-		G10000000000000000000082 /* VisionLab */ = {
-			isa = PBXGroup;
-			children = (
-				F10000000000000000000078 /* VisionLabModels.swift */,
-				F10000000000000000000079 /* VisionLabSkeletonTopology.swift */,
-				F10000000000000000000085 /* VisionLabBodyEffectGeometry.swift */,
-				F10000000000000000000084 /* VisionLabFaceEffectGeometry.swift */,
-				F1000000000000000000007A /* VisionLabRuleActions.swift */,
-			);
-			path = VisionLab;
-			sourceTree = "<group>";
-		};
-		G10000000000000000000085 /* ContentSafety */ = {
-			isa = PBXGroup;
-			children = (
-				F10000000000000000000086 /* ContentSafetyModels.swift */,
-				F10000000000000000000094 /* ContentSafetyLabelLayout.swift */,
-				F10000000000000000000095 /* ContentSafetyNestedBoxFilter.swift */,
-				F10000000000000000000097 /* ContentSafetyHighlightGeometry.swift */,
-			);
-			path = ContentSafety;
-			sourceTree = "<group>";
-		};
 		G10000000000000000000006 /* Data */ = {
 			isa = PBXGroup;
 			children = (
@@ -507,29 +551,6 @@
 			path = Data;
 			sourceTree = "<group>";
 		};
-		G100000000000000000000B3 /* MediaAnalysis */ = {
-			isa = PBXGroup;
-			children = (
-				F100000000000000000000B4 /* AnalyzerKind.swift */,
-				F100000000000000000000B5 /* MediaAnalysisManifestDatabase.swift */,
-				F100000000000000000000B6 /* MediaAnalysisStore.swift */,
-				F100000000000000000000B7 /* ContentSafetyAnalysisCache.swift */,
-				F100000000000000000000B8 /* HighlightExcerptSegmentStore.swift */,
-				F100000000000000000000C3 /* VisionAnalysisCache.swift */,
-			);
-			path = MediaAnalysis;
-			sourceTree = "<group>";
-		};
-		G10000000000000000000037 /* PersonLibrary */ = {
-			isa = PBXGroup;
-			children = (
-				F10000000000000000000038 /* PersonLibraryDatabase.swift */,
-				F10000000000000000000039 /* PersonLibraryStore.swift */,
-				F10000000000000000000053 /* PersonLibraryStorage.swift */,
-			);
-			path = PersonLibrary;
-			sourceTree = "<group>";
-		};
 		G10000000000000000000007 /* Playback */ = {
 			isa = PBXGroup;
 			children = (
@@ -544,123 +565,6 @@
 				F100000000000000000000A2 /* HighlightExcerptController.swift */,
 			);
 			path = Playback;
-			sourceTree = "<group>";
-		};
-		G1000000000000000000000E /* Scroll */ = {
-			isa = PBXGroup;
-			children = (
-				F10000000000000000000018 /* FocusIndexController.swift */,
-			);
-			path = Scroll;
-			sourceTree = "<group>";
-		};
-		G1000000000000000000000F /* Media */ = {
-			isa = PBXGroup;
-			children = (
-				F1000000000000000000001A /* ThumbnailPipeline.swift */,
-				F10000000000000000000030 /* VideoMetadataProbe.swift */,
-				F100000000000000000000C1 /* VisionFrameBus.swift */,
-				F100000000000000000000C4 /* VisionAnalysisService.swift */,
-				F100000000000000000000C5 /* MediaAnalysisScheduler.swift */,
-				F100000000000000000000C7 /* MediaAnalysisBackgroundTask.swift */,
-				F10000000000000000000025 /* ThumbnailDiskCache.swift */,
-				F10000000000000000000019 /* BookmarkAccessManager.swift */,
-				G10000000000000000000038 /* PersonLibrary */,
-				G10000000000000000000063 /* BodyPose */,
-				G10000000000000000000083 /* VisionLab */,
-				G10000000000000000000086 /* ContentSafety */,
-				G10000000000000000000064 /* Audio */,
-			);
-			path = Media;
-			sourceTree = "<group>";
-		};
-		G10000000000000000000063 /* BodyPose */ = {
-			isa = PBXGroup;
-			children = (
-				F10000000000000000000058 /* BodyPoseCoordinateMapper.swift */,
-			);
-			path = BodyPose;
-			sourceTree = "<group>";
-		};
-		G10000000000000000000083 /* VisionLab */ = {
-			isa = PBXGroup;
-			children = (
-				F1000000000000000000007B /* VisionLabCoordinateMapper.swift */,
-				F1000000000000000000007C /* VisionLabDetector.swift */,
-				F1000000000000000000007D /* VisionLabMotionAnalyzer.swift */,
-				F1000000000000000000007E /* VisionLabActionClassifier.swift */,
-				F1000000000000000000007F /* VisionLabEngine.swift */,
-			);
-			path = VisionLab;
-			sourceTree = "<group>";
-		};
-		G10000000000000000000086 /* ContentSafety */ = {
-			isa = PBXGroup;
-			children = (
-				F1000000000000000000008E /* NudeNetModelBundle.swift */,
-				F1000000000000000000008F /* NudeNetDetector.swift */,
-				F10000000000000000000093 /* ContentSafetyDetectionTracker.swift */,
-				F100000000000000000000C6 /* ContentSafetyPrewarmService.swift */,
-				F1000000000000000000008A /* ContentSafetyEngine.swift */,
-			);
-			path = ContentSafety;
-			sourceTree = "<group>";
-		};
-		G10000000000000000000064 /* Audio */ = {
-			isa = PBXGroup;
-			children = (
-				F10000000000000000000067 /* AudioAnalysisProfile.swift */,
-				F10000000000000000000068 /* AudioAnalysisCache.swift */,
-				F10000000000000000000069 /* AudioAnalysisService.swift */,
-				F1000000000000000000006A /* AudioAnalysisEngine.swift */,
-				F100000000000000000000A1 /* HighlightExcerptWindowSelector.swift */,
-				F100000000000000000000A5 /* HighlightExcerptAnalysisPrewarm.swift */,
-				F100000000000000000000B9 /* HighlightExcerptPicker.swift */,
-				F100000000000000000000BA /* HighlightExcerptSessionCache.swift */,
-			);
-			path = Audio;
-			sourceTree = "<group>";
-		};
-		G10000000000000000000038 /* PersonLibrary */ = {
-			isa = PBXGroup;
-			children = (
-				F1000000000000000000003B /* PersonLibraryVision.swift */,
-				F1000000000000000000004B /* ArcFaceEmbeddingEngine.swift */,
-				F1000000000000000000004E /* InspireFaceEmbeddingEngine.swift */,
-				F10000000000000000000052 /* FaceModelBundle.swift */,
-				F1000000000000000000004C /* FaceAlignmentService.swift */,
-				F1000000000000000000003C /* PersonLibraryCoordinator.swift */,
-				F10000000000000000000044 /* PersonLibraryBackgroundTask.swift */,
-			);
-			path = PersonLibrary;
-			sourceTree = "<group>";
-		};
-		G10000000000000000000039 /* Resources */ = {
-			isa = PBXGroup;
-			children = (
-				G1000000000000000000003A /* Models */,
-				F1000000000000000000004F /* InspireFacePikachu */,
-				F10000000000000000000056 /* PersonDanmakuTemplates.json */,
-			);
-			path = Resources;
-			sourceTree = "<group>";
-		};
-		G1000000000000000000003A /* Models */ = {
-			isa = PBXGroup;
-			children = (
-				F1000000000000000000004D /* ArcFaceMBF.mlpackage */,
-				F10000000000000000000090 /* NudeNet320n.onnx */,
-				F10000000000000000000091 /* NudeNetNMS.onnx */,
-			);
-			path = Models;
-			sourceTree = "<group>";
-		};
-		G10000000000000000000010 /* Render */ = {
-			isa = PBXGroup;
-			children = (
-				F1000000000000000000001F /* FullscreenPlayerHostView.swift */,
-			);
-			path = Render;
 			sourceTree = "<group>";
 		};
 		G10000000000000000000008 /* Features */ = {
@@ -706,6 +610,7 @@
 				F10000000000000000000032 /* FeedPlaybackCoordinator.swift */,
 				F10000000000000000000033 /* FeedFocusResolver.swift */,
 				F1000000000000000000003D /* PersonAvatarStackView.swift */,
+				F100000000000000000000F5 /* PersonFeedProfileSheet.swift */,
 				F10000000000000000000055 /* DanmakuOverlayView.swift */,
 				F1000000000000000000006B /* AudioReactiveOverlayView.swift */,
 				F1000000000000000000006C /* RhythmTapOverlayView.swift */,
@@ -732,6 +637,7 @@
 				F10000000000000000000014 /* SettingsViewController.swift */,
 				F1000000000000000000003E /* PersonManagementViews.swift */,
 				F1000000000000000000003F /* PersonLibrarySettingsView.swift */,
+				F100000000000000000000DE /* PersonLibraryDiagnosticsView.swift */,
 				F10000000000000000000049 /* PersonLibraryMatchingSettingsView.swift */,
 				F10000000000000000000045 /* AIGeneratedBadge.swift */,
 				F1000000000000000000006D /* AudioAnalysisSettingsSection.swift */,
@@ -751,10 +657,48 @@
 			path = Extensions;
 			sourceTree = "<group>";
 		};
+		G1000000000000000000000E /* Scroll */ = {
+			isa = PBXGroup;
+			children = (
+				F100000000000000000000FA /* FeedScrollTuning.swift */,
+				F10000000000000000000018 /* FocusIndexController.swift */,
+			);
+			path = Scroll;
+			sourceTree = "<group>";
+		};
+		G1000000000000000000000F /* Media */ = {
+			isa = PBXGroup;
+			children = (
+				F1000000000000000000001A /* ThumbnailPipeline.swift */,
+				F10000000000000000000030 /* VideoMetadataProbe.swift */,
+				F100000000000000000000C1 /* VisionFrameBus.swift */,
+				F100000000000000000000C4 /* VisionAnalysisService.swift */,
+				F100000000000000000000C5 /* MediaAnalysisScheduler.swift */,
+				F100000000000000000000C7 /* MediaAnalysisBackgroundTask.swift */,
+				F10000000000000000000025 /* ThumbnailDiskCache.swift */,
+				F10000000000000000000019 /* BookmarkAccessManager.swift */,
+				G10000000000000000000038 /* PersonLibrary */,
+				G10000000000000000000063 /* BodyPose */,
+				G10000000000000000000083 /* VisionLab */,
+				G10000000000000000000086 /* ContentSafety */,
+				G10000000000000000000064 /* Audio */,
+			);
+			path = Media;
+			sourceTree = "<group>";
+		};
+		G10000000000000000000010 /* Render */ = {
+			isa = PBXGroup;
+			children = (
+				F1000000000000000000001F /* FullscreenPlayerHostView.swift */,
+			);
+			path = Render;
+			sourceTree = "<group>";
+		};
 		G10000000000000000000011 /* LocalDouyinTests */ = {
 			isa = PBXGroup;
 			children = (
 				F10000000000000000000027 /* FocusIndexControllerTests.swift */,
+				F100000000000000000000FB /* FeedLayoutTests.swift */,
 				F10000000000000000000028 /* PrewarmPipelineTests.swift */,
 				F10000000000000000000029 /* PlayHistoryStoreTests.swift */,
 				F1000000000000000000002A /* PlaylistTests.swift */,
@@ -765,6 +709,8 @@
 				F10000000000000000000040 /* PlaceholderNameGeneratorTests.swift */,
 				F10000000000000000000041 /* PersonCentroidServiceTests.swift */,
 				F10000000000000000000046 /* PersonMergeServiceTests.swift */,
+				F100000000000000000000DF /* PersonLibraryGoldenTests.swift */,
+				F100000000000000000000F6 /* FaceAlignmentServiceTests.swift */,
 				F10000000000000000000051 /* FaceEmbeddingServiceTests.swift */,
 				F10000000000000000000047 /* PersonPortraitArchiveTests.swift */,
 				F10000000000000000000064 /* BodyPoseCoordinateMapperTests.swift */,
@@ -772,6 +718,209 @@
 				F100000000000000000000A8 /* PhotoLibraryPlaybackTuningTests.swift */,
 			);
 			path = LocalDouyinTests;
+			sourceTree = "<group>";
+		};
+		G10000000000000000000036 /* PersonLibrary */ = {
+			isa = PBXGroup;
+			children = (
+				F10000000000000000000036 /* PersonLibraryModels.swift */,
+				F1000000000000000000003A /* PersonLibraryServices.swift */,
+				F10000000000000000000043 /* PersonAISuggestionService.swift */,
+				F10000000000000000000054 /* PersonDanmakuService.swift */,
+				F10000000000000000000074 /* PersonDanmakuBackend.swift */,
+				F10000000000000000000075 /* PersonAISuggestionBackend.swift */,
+				F10000000000000000000073 /* PersonPersonalityPolicy.swift */,
+				F100000000000000000000CB /* VideoTrackModels.swift */,
+				F100000000000000000000CC /* PersonIdentityResolver.swift */,
+				F100000000000000000000CD /* ProtagonistScorer.swift */,
+				F100000000000000000000D8 /* HDBSCANClusterer.swift */,
+				F100000000000000000000D9 /* ChineseWhispers.swift */,
+				F100000000000000000000DA /* PersonGraphClusteringService.swift */,
+				F100000000000000000000DB /* PersonLibraryEvaluation.swift */,
+			);
+			path = PersonLibrary;
+			sourceTree = "<group>";
+		};
+		G10000000000000000000037 /* PersonLibrary */ = {
+			isa = PBXGroup;
+			children = (
+				F10000000000000000000038 /* PersonLibraryDatabase.swift */,
+				F10000000000000000000039 /* PersonLibraryStore.swift */,
+				F10000000000000000000053 /* PersonLibraryStorage.swift */,
+				F100000000000000000000CE /* AlignedChipStore.swift */,
+				F100000000000000000000F7 /* PortraitCacheStore.swift */,
+				F100000000000000000000D4 /* PersonEmbeddingIndex.swift */,
+				F100000000000000000000D5 /* PersonEmbeddingIndexBridge.h */,
+				F100000000000000000000D6 /* PersonEmbeddingIndexBridge.mm */,
+				F100000000000000000000D7 /* PersonFeedbackStore.swift */,
+			);
+			path = PersonLibrary;
+			sourceTree = "<group>";
+		};
+		G10000000000000000000038 /* PersonLibrary */ = {
+			isa = PBXGroup;
+			children = (
+				F1000000000000000000003B /* PersonLibraryVision.swift */,
+				F1000000000000000000004B /* ArcFaceEmbeddingEngine.swift */,
+				F1000000000000000000004E /* InspireFaceEmbeddingEngine.swift */,
+				F10000000000000000000052 /* FaceModelBundle.swift */,
+				F1000000000000000000004C /* FaceAlignmentService.swift */,
+				F1000000000000000000003C /* PersonLibraryCoordinator.swift */,
+				F10000000000000000000044 /* PersonLibraryBackgroundTask.swift */,
+				F100000000000000000000CF /* FaceQualityGate.swift */,
+				F100000000000000000000D0 /* FaceEmbeddingPipeline.swift */,
+				F100000000000000000000F8 /* PortraitCachingPipeline.swift */,
+				F100000000000000000000F9 /* PortraitCacheSession.swift */,
+				F100000000000000000000D1 /* LightFaceTracker.swift */,
+				F100000000000000000000D2 /* VideoFaceClusterer.swift */,
+				F100000000000000000000D3 /* VideoFaceSession.swift */,
+				G100000000000000000000D4 /* Detection */,
+				G100000000000000000000E5 /* BuffaloL */,
+			);
+			path = PersonLibrary;
+			sourceTree = "<group>";
+		};
+		G10000000000000000000039 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				G1000000000000000000003A /* Models */,
+				F1000000000000000000004F /* InspireFacePikachu */,
+				F10000000000000000000056 /* PersonDanmakuTemplates.json */,
+				F100000000000000000000E4 /* PersonLibraryGoldenBaseline.json */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		G1000000000000000000003A /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				F1000000000000000000004D /* ArcFaceMBF.mlpackage */,
+				F100000000000000000000E5 /* ArcFaceR50.mlpackage */,
+				F100000000000000000000E6 /* arcface_r50_meta.json */,
+				F100000000000000000000E2 /* SCRFD500m.mlpackage */,
+				F100000000000000000000E3 /* scrfd500m_meta.json */,
+				F100000000000000000000EF /* SCRFD10G.mlpackage */,
+				F100000000000000000000F0 /* scrfd10g_meta.json */,
+				F100000000000000000000F1 /* Landmark106.mlpackage */,
+				F100000000000000000000F2 /* landmark106_meta.json */,
+				F100000000000000000000F3 /* GenderAge.mlpackage */,
+				F100000000000000000000F4 /* genderage_meta.json */,
+				F10000000000000000000090 /* NudeNet320n.onnx */,
+				F10000000000000000000091 /* NudeNetNMS.onnx */,
+			);
+			path = Models;
+			sourceTree = "<group>";
+		};
+		G10000000000000000000063 /* BodyPose */ = {
+			isa = PBXGroup;
+			children = (
+				F10000000000000000000058 /* BodyPoseCoordinateMapper.swift */,
+			);
+			path = BodyPose;
+			sourceTree = "<group>";
+		};
+		G10000000000000000000064 /* Audio */ = {
+			isa = PBXGroup;
+			children = (
+				F10000000000000000000067 /* AudioAnalysisProfile.swift */,
+				F10000000000000000000068 /* AudioAnalysisCache.swift */,
+				F10000000000000000000069 /* AudioAnalysisService.swift */,
+				F1000000000000000000006A /* AudioAnalysisEngine.swift */,
+				F100000000000000000000A1 /* HighlightExcerptWindowSelector.swift */,
+				F100000000000000000000A5 /* HighlightExcerptAnalysisPrewarm.swift */,
+				F100000000000000000000B9 /* HighlightExcerptPicker.swift */,
+				F100000000000000000000BA /* HighlightExcerptSessionCache.swift */,
+			);
+			path = Audio;
+			sourceTree = "<group>";
+		};
+		G10000000000000000000068 /* ThirdParty */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			name = ThirdParty;
+			sourceTree = "<group>";
+		};
+		G10000000000000000000082 /* VisionLab */ = {
+			isa = PBXGroup;
+			children = (
+				F10000000000000000000078 /* VisionLabModels.swift */,
+				F10000000000000000000079 /* VisionLabSkeletonTopology.swift */,
+				F10000000000000000000085 /* VisionLabBodyEffectGeometry.swift */,
+				F10000000000000000000084 /* VisionLabFaceEffectGeometry.swift */,
+				F1000000000000000000007A /* VisionLabRuleActions.swift */,
+			);
+			path = VisionLab;
+			sourceTree = "<group>";
+		};
+		G10000000000000000000083 /* VisionLab */ = {
+			isa = PBXGroup;
+			children = (
+				F1000000000000000000007B /* VisionLabCoordinateMapper.swift */,
+				F1000000000000000000007C /* VisionLabDetector.swift */,
+				F1000000000000000000007D /* VisionLabMotionAnalyzer.swift */,
+				F1000000000000000000007E /* VisionLabActionClassifier.swift */,
+				F1000000000000000000007F /* VisionLabEngine.swift */,
+			);
+			path = VisionLab;
+			sourceTree = "<group>";
+		};
+		G10000000000000000000085 /* ContentSafety */ = {
+			isa = PBXGroup;
+			children = (
+				F10000000000000000000086 /* ContentSafetyModels.swift */,
+				F10000000000000000000094 /* ContentSafetyLabelLayout.swift */,
+				F10000000000000000000095 /* ContentSafetyNestedBoxFilter.swift */,
+				F10000000000000000000097 /* ContentSafetyHighlightGeometry.swift */,
+			);
+			path = ContentSafety;
+			sourceTree = "<group>";
+		};
+		G10000000000000000000086 /* ContentSafety */ = {
+			isa = PBXGroup;
+			children = (
+				F1000000000000000000008E /* NudeNetModelBundle.swift */,
+				F1000000000000000000008F /* NudeNetDetector.swift */,
+				F10000000000000000000093 /* ContentSafetyDetectionTracker.swift */,
+				F100000000000000000000C6 /* ContentSafetyPrewarmService.swift */,
+				F1000000000000000000008A /* ContentSafetyEngine.swift */,
+			);
+			path = ContentSafety;
+			sourceTree = "<group>";
+		};
+		G100000000000000000000B3 /* MediaAnalysis */ = {
+			isa = PBXGroup;
+			children = (
+				F100000000000000000000B4 /* AnalyzerKind.swift */,
+				F100000000000000000000B5 /* MediaAnalysisManifestDatabase.swift */,
+				F100000000000000000000B6 /* MediaAnalysisStore.swift */,
+				F100000000000000000000B7 /* ContentSafetyAnalysisCache.swift */,
+				F100000000000000000000B8 /* HighlightExcerptSegmentStore.swift */,
+				F100000000000000000000C3 /* VisionAnalysisCache.swift */,
+			);
+			path = MediaAnalysis;
+			sourceTree = "<group>";
+		};
+		G100000000000000000000D4 /* Detection */ = {
+			isa = PBXGroup;
+			children = (
+				F100000000000000000000DC /* FaceDetectorProtocol.swift */,
+				F100000000000000000000DD /* VisionFaceDetector.swift */,
+				F100000000000000000000EB /* SCRFDCoreMLFaceDetector.swift */,
+				F100000000000000000000E0 /* SCRFCFaceDetector.swift */,
+				F100000000000000000000E1 /* SCRFDPostProcessor.swift */,
+			);
+			path = Detection;
+			sourceTree = "<group>";
+		};
+		G100000000000000000000E5 /* BuffaloL */ = {
+			isa = PBXGroup;
+			children = (
+				F100000000000000000000EC /* BuffaloLLandmark106Engine.swift */,
+				F100000000000000000000ED /* BuffaloLGenderAgeEngine.swift */,
+				F100000000000000000000EE /* BuffaloLExperimentalEnricher.swift */,
+			);
+			path = BuffaloL;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -817,14 +966,6 @@
 		};
 /* End PBXNativeTarget section */
 
-/* Begin PBXTargetDependency section */
-		T10000000000000000000001 /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			target = D10000000000000000000001 /* LocalDouyin */;
-			targetProxy = P10000000000000000000001 /* PBXContainerItemProxy */;
-		};
-/* End PBXTargetDependency section */
-
 /* Begin PBXProject section */
 		A10000000000000000000001 /* Project object */ = {
 			isa = PBXProject;
@@ -853,7 +994,7 @@
 			);
 			mainGroup = G10000000000000000000001;
 			packageReferences = (
-				R10000000000000000000001 /* XCRemoteSwiftPackageReference "onnxruntime-swift-package-manager" */,
+				R10000000000000000000001 /* XCLocalSwiftPackageReference "ThirdParty/onnxruntime-spm" */,
 			);
 			productRefGroup = G10000000000000000000003 /* Products */;
 			projectDirPath = "";
@@ -872,6 +1013,17 @@
 			files = (
 				B10000000000000000000017 /* Assets.xcassets in Resources */,
 				B1000000000000000000004D /* ArcFaceMBF.mlpackage in Resources */,
+				B100000000000000000000E5 /* ArcFaceR50.mlpackage in Resources */,
+				B100000000000000000000E6 /* arcface_r50_meta.json in Resources */,
+				B100000000000000000000EF /* SCRFD10G.mlpackage in Resources */,
+				B100000000000000000000F0 /* scrfd10g_meta.json in Resources */,
+				B100000000000000000000F1 /* Landmark106.mlpackage in Resources */,
+				B100000000000000000000F2 /* landmark106_meta.json in Resources */,
+				B100000000000000000000F3 /* GenderAge.mlpackage in Resources */,
+				B100000000000000000000F4 /* genderage_meta.json in Resources */,
+				B100000000000000000000E2 /* SCRFD500m.mlpackage in Resources */,
+				B100000000000000000000E3 /* scrfd500m_meta.json in Resources */,
+				B100000000000000000000E4 /* PersonLibraryGoldenBaseline.json in Resources */,
 				B1000000000000000000004F /* InspireFacePikachu in Resources */,
 				B10000000000000000000056 /* PersonDanmakuTemplates.json in Resources */,
 				B10000000000000000000090 /* NudeNet320n.onnx in Resources */,
@@ -902,6 +1054,7 @@
 				B1000000000000000000000F /* FeedLayout.swift in Sources */,
 				B10000000000000000000010 /* FeedCell.swift in Sources */,
 				B10000000000000000000011 /* FeedViewController.swift in Sources */,
+				B100000000000000000000F5 /* PersonFeedProfileSheet.swift in Sources */,
 				B10000000000000000000032 /* FeedPlaybackCoordinator.swift in Sources */,
 				B10000000000000000000033 /* FeedFocusResolver.swift in Sources */,
 				B10000000000000000000034 /* VideoDisplayMetadataProvider.swift in Sources */,
@@ -910,6 +1063,7 @@
 				B1000000000000000000002B /* SourceSelectionView.swift in Sources */,
 				B10000000000000000000014 /* SettingsViewController.swift in Sources */,
 				B10000000000000000000018 /* FocusIndexController.swift in Sources */,
+				B100000000000000000000FA /* FeedScrollTuning.swift in Sources */,
 				B10000000000000000000019 /* BookmarkAccessManager.swift in Sources */,
 				B1000000000000000000001A /* ThumbnailPipeline.swift in Sources */,
 				B1000000000000000000001B /* MediaAssetResolver.swift in Sources */,
@@ -929,10 +1083,15 @@
 				B10000000000000000000025 /* ThumbnailDiskCache.swift in Sources */,
 				B10000000000000000000026 /* ChangePublisher.swift in Sources */,
 				B10000000000000000000036 /* PersonLibraryModels.swift in Sources */,
+				B100000000000000000000CB /* VideoTrackModels.swift in Sources */,
+				B100000000000000000000CC /* PersonIdentityResolver.swift in Sources */,
+				B100000000000000000000CD /* ProtagonistScorer.swift in Sources */,
 				B10000000000000000000037 /* PersonLibraryPreferences.swift in Sources */,
 				B10000000000000000000038 /* PersonLibraryDatabase.swift in Sources */,
 				B10000000000000000000039 /* PersonLibraryStore.swift in Sources */,
 				B10000000000000000000053 /* PersonLibraryStorage.swift in Sources */,
+				B100000000000000000000CE /* AlignedChipStore.swift in Sources */,
+				B100000000000000000000F7 /* PortraitCacheStore.swift in Sources */,
 				B1000000000000000000003A /* PersonLibraryServices.swift in Sources */,
 				B1000000000000000000003B /* PersonLibraryVision.swift in Sources */,
 				B1000000000000000000003C /* PersonLibraryCoordinator.swift in Sources */,
@@ -946,6 +1105,29 @@
 				B1000000000000000000004E /* InspireFaceEmbeddingEngine.swift in Sources */,
 				B10000000000000000000052 /* FaceModelBundle.swift in Sources */,
 				B1000000000000000000004C /* FaceAlignmentService.swift in Sources */,
+				B100000000000000000000CF /* FaceQualityGate.swift in Sources */,
+				B100000000000000000000D0 /* FaceEmbeddingPipeline.swift in Sources */,
+				B100000000000000000000F8 /* PortraitCachingPipeline.swift in Sources */,
+				B100000000000000000000F9 /* PortraitCacheSession.swift in Sources */,
+				B100000000000000000000D1 /* LightFaceTracker.swift in Sources */,
+				B100000000000000000000D2 /* VideoFaceClusterer.swift in Sources */,
+				B100000000000000000000D3 /* VideoFaceSession.swift in Sources */,
+				B100000000000000000000D4 /* PersonEmbeddingIndex.swift in Sources */,
+				B100000000000000000000D6 /* PersonEmbeddingIndexBridge.mm in Sources */,
+				B100000000000000000000D7 /* PersonFeedbackStore.swift in Sources */,
+				B100000000000000000000D8 /* HDBSCANClusterer.swift in Sources */,
+				B100000000000000000000D9 /* ChineseWhispers.swift in Sources */,
+				B100000000000000000000DA /* PersonGraphClusteringService.swift in Sources */,
+				B100000000000000000000DB /* PersonLibraryEvaluation.swift in Sources */,
+				B100000000000000000000DC /* FaceDetectorProtocol.swift in Sources */,
+				B100000000000000000000DD /* VisionFaceDetector.swift in Sources */,
+				B100000000000000000000E0 /* SCRFCFaceDetector.swift in Sources */,
+				B100000000000000000000EB /* SCRFDCoreMLFaceDetector.swift in Sources */,
+				B100000000000000000000EC /* BuffaloLLandmark106Engine.swift in Sources */,
+				B100000000000000000000ED /* BuffaloLGenderAgeEngine.swift in Sources */,
+				B100000000000000000000EE /* BuffaloLExperimentalEnricher.swift in Sources */,
+				B100000000000000000000E1 /* SCRFDPostProcessor.swift in Sources */,
+				B100000000000000000000DE /* PersonLibraryDiagnosticsView.swift in Sources */,
 				B10000000000000000000042 /* PersonFeedFilter.swift in Sources */,
 				B10000000000000000000043 /* PersonAISuggestionService.swift in Sources */,
 				B10000000000000000000054 /* PersonDanmakuService.swift in Sources */,
@@ -1030,6 +1212,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				B10000000000000000000027 /* FocusIndexControllerTests.swift in Sources */,
+				B100000000000000000000FB /* FeedLayoutTests.swift in Sources */,
 				B10000000000000000000028 /* PrewarmPipelineTests.swift in Sources */,
 				B10000000000000000000029 /* PlayHistoryStoreTests.swift in Sources */,
 				B1000000000000000000002A /* PlaylistTests.swift in Sources */,
@@ -1040,6 +1223,8 @@
 				B10000000000000000000040 /* PlaceholderNameGeneratorTests.swift in Sources */,
 				B10000000000000000000041 /* PersonCentroidServiceTests.swift in Sources */,
 				B10000000000000000000046 /* PersonMergeServiceTests.swift in Sources */,
+				B100000000000000000000DF /* PersonLibraryGoldenTests.swift in Sources */,
+				B100000000000000000000F6 /* FaceAlignmentServiceTests.swift in Sources */,
 				B10000000000000000000051 /* FaceEmbeddingServiceTests.swift in Sources */,
 				B10000000000000000000047 /* PersonPortraitArchiveTests.swift in Sources */,
 				B10000000000000000000064 /* BodyPoseCoordinateMapperTests.swift in Sources */,
@@ -1049,6 +1234,14 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		T10000000000000000000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = D10000000000000000000001 /* LocalDouyin */;
+			targetProxy = P10000000000000000000001 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		I10000000000000000000001 /* Debug */ = {
@@ -1178,10 +1371,16 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = K5W88CM286;
+				"FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]" = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/ThirdParty/InspireFace/inspireface-ios-1.2.3",
+				);
 				GENERATE_INFOPLIST_FILE = YES;
 				HEADER_SEARCH_PATHS = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/ThirdParty/InspireFace/inspireface-ios-1.2.3/InspireFace.framework/Headers",
+					"$(PROJECT_DIR)/ThirdParty/hnswlib",
+					"$(PROJECT_DIR)/LocalDouyin/Data/PersonLibrary",
 				);
 				INFOPLIST_FILE = LocalDouyin/Info.plist;
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "用于播放相册中的本地视频。";
@@ -1201,10 +1400,6 @@
 					"-framework",
 					MNN,
 					"-lc++",
-				);
-				"FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]" = (
-					"$(inherited)",
-					"$(PROJECT_DIR)/ThirdParty/InspireFace/inspireface-ios-1.2.3",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.qitengfei.LocalDouyin;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -1227,10 +1422,16 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = K5W88CM286;
+				"FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]" = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/ThirdParty/InspireFace/inspireface-ios-1.2.3",
+				);
 				GENERATE_INFOPLIST_FILE = YES;
 				HEADER_SEARCH_PATHS = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/ThirdParty/InspireFace/inspireface-ios-1.2.3/InspireFace.framework/Headers",
+					"$(PROJECT_DIR)/ThirdParty/hnswlib",
+					"$(PROJECT_DIR)/LocalDouyin/Data/PersonLibrary",
 				);
 				INFOPLIST_FILE = LocalDouyin/Info.plist;
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "用于播放相册中的本地视频。";
@@ -1250,10 +1451,6 @@
 					"-framework",
 					MNN,
 					"-lc++",
-				);
-				"FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]" = (
-					"$(inherited)",
-					"$(PROJECT_DIR)/ThirdParty/InspireFace/inspireface-ios-1.2.3",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.qitengfei.LocalDouyin;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -1337,16 +1534,16 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
-		R10000000000000000000001 /* XCLocalSwiftPackageReference "onnxruntime-spm" */ = {
+		R10000000000000000000001 /* XCLocalSwiftPackageReference "ThirdParty/onnxruntime-spm" */ = {
 			isa = XCLocalSwiftPackageReference;
-			relativePath = ThirdParty/onnxruntime-spm;
+			relativePath = "ThirdParty/onnxruntime-spm";
 		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
 		S10000000000000000000001 /* onnxruntime */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = R10000000000000000000001 /* XCLocalSwiftPackageReference "onnxruntime-spm" */;
+			package = R10000000000000000000001 /* XCLocalSwiftPackageReference "ThirdParty/onnxruntime-spm" */;
 			productName = onnxruntime;
 		};
 /* End XCSwiftPackageProductDependency section */

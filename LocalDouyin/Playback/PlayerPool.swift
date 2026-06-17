@@ -23,7 +23,7 @@ final class PlayerPool {
 
     var onPlaybackEnded: ((Int) -> Void)?
 
-    init(poolSize: Int = 3, prewarmPipeline: PrewarmPipeline? = nil) {
+    init(poolSize: Int = FeedScrollTuning.playerPoolSize, prewarmPipeline: PrewarmPipeline? = nil) {
         self.prewarmPipeline = prewarmPipeline
         slots = (0..<poolSize).map { _ in
             let player = AVPlayer()

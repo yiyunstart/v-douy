@@ -61,4 +61,13 @@ enum FaceEmbeddingSchema {
     static let arcFaceInputSize = 112
     static let arcFaceMean: Float = 127.5
     static let arcFaceScale: Float = 127.5
+    static let embeddingDimension = 512
+
+    /// ArcFace 对齐前先裁人脸方形区域（相对脸框/关键点包络）。
+    static let arcFaceCropExpansion: CGFloat = 1.5
+
+    /// InspireFace track 输入边长（与 session detectPixelLevel=160 匹配，640=160×4）。
+    static let inspireFaceTrackInputSide = 640
+    /// InspireFace 相对检测框的方形裁剪放大倍率。
+    static let inspireFaceCropExpansion: CGFloat = 1.5
 }

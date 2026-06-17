@@ -18,12 +18,33 @@ enum PersonPortraitPolicy {
     static let maxPortraitEdgePixels = 2048
 }
 
-/// 单条视频索引策略：每个视频只服务一位主要人物。
+/// v2 视频索引策略。
 enum VideoIndexingPolicy {
-    /// 单脸场景下最多抽帧采样次数（从中只保留 1 张最清晰脸图）。
-    static let maxSampleFramesPerVideo = 9
-    /// 每个视频最终只保留的脸图张数。
-    static let maxKeptPortraitsPerVideo = 1
+    static let maxSampleFramesPerVideo = 12
+    /// 阶段一仅缓存头像时抽帧更少，加快全库扫一遍。
+    static let portraitOnlyMaxSampleFramesPerVideo = 6
+    static let maxPersonsPerVideo = 5
+    static let maxFacesPerFrame = 3
+    static let maxKeptPortraitsPerPersonPerVideo = 1
+    static let minTrackBuckets = 1
+    static let minScreenTimeSeconds: TimeInterval = 2
+    static let minCaptureQuality: Float = 0.30
+    static let minFaceWidthFractionOfShortEdge: Float = 0.035
+    static let maxPoseDegrees: Float = 30
+    /// 单帧入库最低质量（无跨帧 track 时）。
+    static let minSingleFrameQuality: Float = 0.32
+    static let maxMissingLandmarks = 1
+    static let sameFrameIoUDedupe: CGFloat = 0.5
+    static let trackMatchThreshold: Float = 0.42
+    static let trackIoUMin: CGFloat = 0.2
+    static let clusterMatchThreshold: Float = 0.40
+    static let autoSingleFaceRatio: Float = 0.7
+    static let hdbscanMinClusterSize = 1
+    static let hdbscanMinSamples = 1
+
+    static var indexingMode: VideoIndexingMode {
+        PersonLibraryPreferences.videoIndexingMode
+    }
 }
 
 /// 单条视频内的人物索引模式。
@@ -83,6 +104,12 @@ struct FaceRecord: Identifiable, Codable, Hashable, Sendable {
     var confirmationStatus: FaceConfirmationStatus
     var isAvatarLocked: Bool
     let createdAt: Date
+    var alignedChipPath: String?
+    var poseYaw: Float?
+    var posePitch: Float?
+    var blurScore: Float?
+    var qualityComposite: Float?
+    var screenTime: TimeInterval?
 
     init(
         id: UUID = UUID(),
@@ -95,9 +122,15 @@ struct FaceRecord: Identifiable, Codable, Hashable, Sendable {
         embeddingSchemaVersion: Int = 0,
         qualityScore: Float,
         personID: UUID? = nil,
-        confirmationStatus: FaceConfirmationStatus = .proposed,
+        confirmationStatus: FaceConfirmationStatus = .confirmed,
         isAvatarLocked: Bool = false,
-        createdAt: Date = Date()
+        createdAt: Date = Date(),
+        alignedChipPath: String? = nil,
+        poseYaw: Float? = nil,
+        posePitch: Float? = nil,
+        blurScore: Float? = nil,
+        qualityComposite: Float? = nil,
+        screenTime: TimeInterval? = nil
     ) {
         self.id = id
         self.mediaItemID = mediaItemID
@@ -112,6 +145,12 @@ struct FaceRecord: Identifiable, Codable, Hashable, Sendable {
         self.confirmationStatus = confirmationStatus
         self.isAvatarLocked = isAvatarLocked
         self.createdAt = createdAt
+        self.alignedChipPath = alignedChipPath
+        self.poseYaw = poseYaw
+        self.posePitch = posePitch
+        self.blurScore = blurScore
+        self.qualityComposite = qualityComposite
+        self.screenTime = screenTime
     }
 }
 
@@ -187,13 +226,38 @@ struct PersonAIProfile: Codable, Hashable, Sendable {
 }
 
 struct PersonLibraryIndexProgress: Equatable, Sendable {
+    let portraitCachedCount: Int
     let indexedCount: Int
     let totalCount: Int
     let pendingQueueCount: Int
 
-    var fractionComplete: Double {
+    init(
+        portraitCachedCount: Int = 0,
+        indexedCount: Int,
+        totalCount: Int,
+        pendingQueueCount: Int
+    ) {
+        self.portraitCachedCount = portraitCachedCount
+        self.indexedCount = indexedCount
+        self.totalCount = totalCount
+        self.pendingQueueCount = pendingQueueCount
+    }
+
+    func fractionComplete(portraitStageEnabled: Bool, recognitionStageEnabled: Bool) -> Double {
         guard totalCount > 0 else { return 1 }
-        return Double(indexedCount) / Double(totalCount)
+        var parts: [Double] = []
+        if portraitStageEnabled {
+            parts.append(Double(portraitCachedCount) / Double(totalCount))
+        }
+        if recognitionStageEnabled {
+            parts.append(Double(indexedCount) / Double(totalCount))
+        }
+        guard !parts.isEmpty else { return 1 }
+        return parts.reduce(0, +) / Double(parts.count)
+    }
+
+    var fractionComplete: Double {
+        fractionComplete(portraitStageEnabled: true, recognitionStageEnabled: true)
     }
 }
 
@@ -228,18 +292,31 @@ struct PersonMediaAppearance: Identifiable, Codable, Hashable, Sendable {
 struct MediaIndexState: Codable, Hashable, Sendable {
     let mediaItemID: String
     var isIndexed: Bool
+    /// 阶段一：展示头像裁切已缓存。
+    var portraitCached: Bool
     var lastIndexedAt: Date?
     var frameCount: Int
+    var personCount: Int
+    var indexingMode: String?
+    var indexingPath: String?
 
     init(
         mediaItemID: String,
         isIndexed: Bool = false,
+        portraitCached: Bool = false,
         lastIndexedAt: Date? = nil,
-        frameCount: Int = 0
+        frameCount: Int = 0,
+        personCount: Int = 0,
+        indexingMode: String? = nil,
+        indexingPath: String? = nil
     ) {
         self.mediaItemID = mediaItemID
         self.isIndexed = isIndexed
+        self.portraitCached = portraitCached
         self.lastIndexedAt = lastIndexedAt
         self.frameCount = frameCount
+        self.personCount = personCount
+        self.indexingMode = indexingMode
+        self.indexingPath = indexingPath
     }
 }

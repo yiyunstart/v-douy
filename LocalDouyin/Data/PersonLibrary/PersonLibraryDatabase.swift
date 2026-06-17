@@ -21,7 +21,7 @@ enum PersonLibraryDatabaseError: LocalizedError {
 
 enum PersonLibraryDatabaseSchema {
     /// PRAGMA user_version；递增时运行 migrateIfNeeded。
-    static let currentUserVersion = 3
+    static let currentUserVersion = 6
 }
 
 /// SQLite3 持久化层；所有访问经串行队列保证线程安全。
@@ -29,6 +29,7 @@ final class PersonLibraryDatabase {
     private let queue = DispatchQueue(label: "com.qitengfei.LocalDouyin.person-library.db", qos: .utility)
     private let queueKey = DispatchSpecificKey<UInt8>()
     private var db: OpaquePointer?
+    private var transactionDepth = 0
 
     private(set) var lastBootstrapError: PersonLibraryDatabaseError?
 
@@ -52,7 +53,18 @@ final class PersonLibraryDatabase {
     }
 
     var isReady: Bool {
-        queue.sync { db != nil && lastBootstrapError == nil }
+        if DispatchQueue.getSpecific(key: queueKey) != nil {
+            return db != nil && lastBootstrapError == nil
+        }
+        return queue.sync { db != nil && lastBootstrapError == nil }
+    }
+
+    /// 当前是否在 SQLite 事务中（含嵌套 inTransaction 调用方）。
+    var isInTransaction: Bool {
+        if DispatchQueue.getSpecific(key: queueKey) != nil {
+            return transactionDepth > 0
+        }
+        return queue.sync { transactionDepth > 0 }
     }
 
     deinit {
@@ -176,8 +188,9 @@ final class PersonLibraryDatabase {
             INSERT INTO face_records (
                 id, person_id, media_item_id, timestamp, face_bounding_box,
                 portrait_square_path, portrait_pixel_size, embedding, embedding_schema_version,
-                quality_score, confirmation_status, is_avatar_locked, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                quality_score, confirmation_status, is_avatar_locked, created_at,
+                aligned_chip_path, pose_yaw, pose_pitch, blur_score, quality_composite, screen_time
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
             """
             let boxJSON = try JSONEncoder().encode(record.faceBoundingBox)
             try execute(
@@ -196,6 +209,12 @@ final class PersonLibraryDatabase {
                     .text(record.confirmationStatus.rawValue),
                     .int(record.isAvatarLocked ? 1 : 0),
                     .date(record.createdAt),
+                    .textOptional(record.alignedChipPath),
+                    .floatOptional(record.poseYaw),
+                    .floatOptional(record.posePitch),
+                    .floatOptional(record.blurScore),
+                    .floatOptional(record.qualityComposite),
+                    .floatOptional(record.screenTime.map(Float.init)),
                 ]
             )
         }
@@ -207,7 +226,8 @@ final class PersonLibraryDatabase {
             UPDATE face_records
             SET person_id = ?, media_item_id = ?, timestamp = ?, face_bounding_box = ?,
                 portrait_square_path = ?, portrait_pixel_size = ?, embedding = ?,
-                embedding_schema_version = ?, quality_score = ?, confirmation_status = ?, is_avatar_locked = ?
+                embedding_schema_version = ?, quality_score = ?, confirmation_status = ?, is_avatar_locked = ?,
+                aligned_chip_path = ?, pose_yaw = ?, pose_pitch = ?, blur_score = ?, quality_composite = ?, screen_time = ?
             WHERE id = ?;
             """
             let boxJSON = try JSONEncoder().encode(record.faceBoundingBox)
@@ -225,6 +245,12 @@ final class PersonLibraryDatabase {
                     .float(record.qualityScore),
                     .text(record.confirmationStatus.rawValue),
                     .int(record.isAvatarLocked ? 1 : 0),
+                    .textOptional(record.alignedChipPath),
+                    .floatOptional(record.poseYaw),
+                    .floatOptional(record.posePitch),
+                    .floatOptional(record.blurScore),
+                    .floatOptional(record.qualityComposite),
+                    .floatOptional(record.screenTime.map(Float.init)),
                     .text(record.id.uuidString),
                 ]
             )
@@ -415,7 +441,7 @@ final class PersonLibraryDatabase {
     }
 
     /// Feed 展示人员（单条 SQL，避免 N+1）。
-    func fetchFeedPersons(forMediaItemID mediaItemID: String, includeProposed: Bool) throws -> [Person] {
+    func fetchFeedPersons(forMediaItemID mediaItemID: String) throws -> [Person] {
         try queueSync {
             let sql = """
             SELECT DISTINCT p.id, p.display_name, p.is_name_user_edited, p.avatar_face_id,
@@ -429,14 +455,10 @@ final class PersonLibraryDatabase {
                 WHERE fr.person_id = p.id
                   AND fr.media_item_id = ma.media_item_id
                   AND fr.portrait_square_path != ''
-                  AND (
-                    fr.confirmation_status = 'confirmed'
-                    OR (? = 1 AND fr.confirmation_status = 'proposed')
-                  )
               )
             ORDER BY ma.best_quality_score DESC;
             """
-            return try queryMany(sql, bindings: [.text(mediaItemID), .int(includeProposed ? 1 : 0)]) { statement in
+            return try queryMany(sql, bindings: [.text(mediaItemID)]) { statement in
                 try Self.decodePerson(statement)
             }
         }
@@ -469,12 +491,16 @@ final class PersonLibraryDatabase {
     func upsertIndexState(_ state: MediaIndexState) throws {
         try queueSync {
             let sql = """
-            INSERT INTO index_state (media_item_id, is_indexed, last_indexed_at, frame_count)
-            VALUES (?, ?, ?, ?)
+            INSERT INTO index_state (media_item_id, is_indexed, last_indexed_at, frame_count, person_count, indexing_mode, indexing_path, portrait_cached)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(media_item_id) DO UPDATE SET
                 is_indexed = excluded.is_indexed,
                 last_indexed_at = excluded.last_indexed_at,
-                frame_count = excluded.frame_count;
+                frame_count = excluded.frame_count,
+                person_count = excluded.person_count,
+                indexing_mode = excluded.indexing_mode,
+                indexing_path = excluded.indexing_path,
+                portrait_cached = excluded.portrait_cached;
             """
             try execute(
                 sql: sql,
@@ -483,6 +509,10 @@ final class PersonLibraryDatabase {
                     .int(state.isIndexed ? 1 : 0),
                     .dateOptional(state.lastIndexedAt),
                     .int(state.frameCount),
+                    .int(state.personCount),
+                    .textOptional(state.indexingMode),
+                    .textOptional(state.indexingPath),
+                    .int(state.portraitCached ? 1 : 0),
                 ]
             )
         }
@@ -490,7 +520,10 @@ final class PersonLibraryDatabase {
 
     func fetchIndexState(forMediaItemID mediaItemID: String) throws -> MediaIndexState? {
         try queueSync {
-            let sql = "SELECT media_item_id, is_indexed, last_indexed_at, frame_count FROM index_state WHERE media_item_id = ?;"
+            let sql = """
+            SELECT media_item_id, is_indexed, last_indexed_at, frame_count, person_count, indexing_mode, indexing_path, portrait_cached
+            FROM index_state WHERE media_item_id = ?;
+            """
             return try querySingle(sql, bindings: [.text(mediaItemID)]) { statement in
                 try Self.decodeIndexState(statement)
             }
@@ -515,6 +548,8 @@ final class PersonLibraryDatabase {
     func inTransaction<T>(_ work: () throws -> T) throws -> T {
         try queueSync {
             try execute(sql: "BEGIN IMMEDIATE TRANSACTION;", bindings: [])
+            transactionDepth += 1
+            defer { transactionDepth -= 1 }
             do {
                 let result = try work()
                 try execute(sql: "COMMIT;", bindings: [])
@@ -592,7 +627,8 @@ final class PersonLibraryDatabase {
     private static let faceRecordSelectSQL = """
     SELECT id, person_id, media_item_id, timestamp, face_bounding_box,
            portrait_square_path, portrait_pixel_size, embedding, embedding_schema_version,
-           quality_score, confirmation_status, is_avatar_locked, created_at
+           quality_score, confirmation_status, is_avatar_locked, created_at,
+           aligned_chip_path, pose_yaw, pose_pitch, blur_score, quality_composite, screen_time
     FROM face_records
     """
 
@@ -683,6 +719,16 @@ final class PersonLibraryDatabase {
             "ALTER TABLE persons ADD COLUMN ai_profile_json TEXT;",
             "ALTER TABLE persons ADD COLUMN centroid_schema_version INTEGER NOT NULL DEFAULT 0;",
             "ALTER TABLE face_records ADD COLUMN embedding_schema_version INTEGER NOT NULL DEFAULT 0;",
+            "ALTER TABLE face_records ADD COLUMN aligned_chip_path TEXT;",
+            "ALTER TABLE face_records ADD COLUMN pose_yaw REAL;",
+            "ALTER TABLE face_records ADD COLUMN pose_pitch REAL;",
+            "ALTER TABLE face_records ADD COLUMN blur_score REAL;",
+            "ALTER TABLE face_records ADD COLUMN quality_composite REAL;",
+            "ALTER TABLE face_records ADD COLUMN screen_time REAL;",
+            "ALTER TABLE index_state ADD COLUMN person_count INTEGER NOT NULL DEFAULT 0;",
+            "ALTER TABLE index_state ADD COLUMN indexing_mode TEXT;",
+            "ALTER TABLE index_state ADD COLUMN indexing_path TEXT;",
+            "ALTER TABLE index_state ADD COLUMN portrait_cached INTEGER NOT NULL DEFAULT 0;",
         ]
         for sql in migrations {
             do {
@@ -701,6 +747,130 @@ final class PersonLibraryDatabase {
         for sql in indexes {
             try? execute(sql: sql, bindings: [])
         }
+    }
+
+    private func migrateV5TablesIfNeeded() throws {
+        let statements = [
+            """
+            CREATE TABLE IF NOT EXISTS embedding_index_manifest (
+                internal_id INTEGER PRIMARY KEY NOT NULL,
+                person_id TEXT NOT NULL,
+                face_record_id TEXT,
+                entry_kind TEXT NOT NULL,
+                schema_version INTEGER NOT NULL,
+                is_deleted INTEGER NOT NULL DEFAULT 0,
+                created_at REAL NOT NULL
+            );
+            """,
+            """
+            CREATE TABLE IF NOT EXISTS hard_pairs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                face_record_id_a TEXT NOT NULL,
+                face_record_id_b TEXT NOT NULL,
+                label TEXT NOT NULL,
+                source TEXT NOT NULL,
+                created_at REAL NOT NULL
+            );
+            """,
+            """
+            CREATE TABLE IF NOT EXISTS embedding_index_meta (
+                schema_version INTEGER PRIMARY KEY NOT NULL,
+                vector_count INTEGER NOT NULL DEFAULT 0,
+                updated_at REAL NOT NULL
+            );
+            """,
+            "CREATE INDEX IF NOT EXISTS idx_hard_pairs_label ON hard_pairs(label);",
+        ]
+        for sql in statements {
+            try? execute(sql: sql, bindings: [])
+        }
+    }
+
+    // MARK: - Embedding Index Manifest
+
+    func replaceEmbeddingIndexManifest(
+        _ rows: [PersonEmbeddingIndexManifestRow],
+        schemaVersion: Int,
+        vectorCount: Int
+    ) throws {
+        try queueSync {
+            try execute(sql: "DELETE FROM embedding_index_manifest;", bindings: [])
+            let now = Date()
+            for row in rows {
+                try execute(
+                    sql: """
+                    INSERT INTO embedding_index_manifest (
+                        internal_id, person_id, face_record_id, entry_kind, schema_version, is_deleted, created_at
+                    ) VALUES (?, ?, ?, ?, ?, 0, ?);
+                    """,
+                    bindings: [
+                        .int(row.internalID),
+                        .text(row.personID.uuidString),
+                        .textOptional(row.faceRecordID?.uuidString),
+                        .text(row.entryKind),
+                        .int(row.schemaVersion),
+                        .date(now),
+                    ]
+                )
+            }
+            try execute(sql: "DELETE FROM embedding_index_meta;", bindings: [])
+            try execute(
+                sql: "INSERT INTO embedding_index_meta (schema_version, vector_count, updated_at) VALUES (?, ?, ?);",
+                bindings: [.int(schemaVersion), .int(vectorCount), .date(now)]
+            )
+        }
+    }
+
+    func embeddingIndexVectorCount(schemaVersion: Int) throws -> Int {
+        try queueSync {
+            let sql = "SELECT vector_count FROM embedding_index_meta WHERE schema_version = ?;"
+            return try querySingle(sql, bindings: [.int(schemaVersion)]) { statement in
+                Int(sqlite3_column_int(statement, 0))
+            } ?? 0
+        }
+    }
+
+    // MARK: - Hard Pairs
+
+    func insertHardPair(
+        faceRecordIDA: UUID,
+        faceRecordIDB: UUID,
+        label: HardPairLabel,
+        source: HardPairSource
+    ) throws {
+        try queueSync {
+            try execute(
+                sql: """
+                INSERT INTO hard_pairs (face_record_id_a, face_record_id_b, label, source, created_at)
+                VALUES (?, ?, ?, ?, ?);
+                """,
+                bindings: [
+                    .text(faceRecordIDA.uuidString),
+                    .text(faceRecordIDB.uuidString),
+                    .text(label.rawValue),
+                    .text(source.rawValue),
+                    .date(Date()),
+                ]
+            )
+        }
+    }
+
+    func countHardPairs() throws -> Int {
+        try queueSync {
+            try querySingle("SELECT COUNT(*) FROM hard_pairs;", bindings: []) { statement in
+                Int(sqlite3_column_int(statement, 0))
+            } ?? 0
+        }
+    }
+
+    private func confirmAllLegacyProposedFaceRecords() throws {
+        try execute(
+            sql: """
+            UPDATE face_records SET confirmation_status = 'confirmed'
+            WHERE confirmation_status = 'proposed';
+            """,
+            bindings: []
+        )
     }
 
     private func migrateIfNeeded() throws {
@@ -732,6 +902,12 @@ final class PersonLibraryDatabase {
                     from: PersonLibraryStorage.legacyPortraitRootURL.path,
                     to: PersonLibraryStorage.portraitRootURL.path
                 )
+            case 3:
+                try migrateLegacyColumnsIfNeeded()
+            case 4:
+                try migrateV5TablesIfNeeded()
+            case 5:
+                try confirmAllLegacyProposedFaceRecords()
             default:
                 break
             }
@@ -772,6 +948,7 @@ final class PersonLibraryDatabase {
         case int(Int)
         case double(Double)
         case float(Float)
+        case floatOptional(Float?)
         case blob(Data)
         case date(Date)
         case dateOptional(Date?)
@@ -865,6 +1042,12 @@ final class PersonLibraryDatabase {
                 result = sqlite3_bind_double(statement, position, value)
             case .float(let value):
                 result = sqlite3_bind_double(statement, position, Double(value))
+            case .floatOptional(let value):
+                if let value {
+                    result = sqlite3_bind_double(statement, position, Double(value))
+                } else {
+                    result = sqlite3_bind_null(statement, position)
+                }
             case .blob(let value):
                 result = value.withUnsafeBytes { buffer in
                     sqlite3_bind_blob(statement, position, buffer.baseAddress, Int32(buffer.count), Self.sqliteTransient)
@@ -924,9 +1107,15 @@ final class PersonLibraryDatabase {
         let embeddingSchemaVersion = Int(sqlite3_column_int(statement, 8))
         let quality = Float(sqlite3_column_double(statement, 9))
         let statusRaw = stringColumn(statement, 10)
-        let status = FaceConfirmationStatus(rawValue: statusRaw) ?? .proposed
+        let status = FaceConfirmationStatus(rawValue: statusRaw) ?? .confirmed
         let locked = sqlite3_column_int(statement, 11) != 0
         let createdAt = dateColumn(statement, 12)
+        let alignedChipPath = optionalStringColumn(statement, 13)
+        let poseYaw = optionalFloatColumn(statement, 14)
+        let posePitch = optionalFloatColumn(statement, 15)
+        let blurScore = optionalFloatColumn(statement, 16)
+        let qualityComposite = optionalFloatColumn(statement, 17)
+        let screenTime = optionalDoubleColumn(statement, 18)
 
         return FaceRecord(
             id: id,
@@ -941,7 +1130,13 @@ final class PersonLibraryDatabase {
             personID: personID,
             confirmationStatus: status,
             isAvatarLocked: locked,
-            createdAt: createdAt
+            createdAt: createdAt,
+            alignedChipPath: alignedChipPath,
+            poseYaw: poseYaw,
+            posePitch: posePitch,
+            blurScore: blurScore,
+            qualityComposite: qualityComposite,
+            screenTime: screenTime
         )
     }
 
@@ -965,12 +1160,35 @@ final class PersonLibraryDatabase {
         let indexed = sqlite3_column_int(statement, 1) != 0
         let lastIndexed = optionalDateColumn(statement, 2)
         let frameCount = Int(sqlite3_column_int(statement, 3))
+        let columns = columnCount(statement)
+        let personCount = columns > 4 ? Int(sqlite3_column_int(statement, 4)) : 0
+        let indexingMode = columns > 5 ? optionalStringColumn(statement, 5) : nil
+        let indexingPath = columns > 6 ? optionalStringColumn(statement, 6) : nil
+        let portraitCached = columns > 7 ? sqlite3_column_int(statement, 7) != 0 : indexed
         return MediaIndexState(
             mediaItemID: mediaItemID,
             isIndexed: indexed,
+            portraitCached: portraitCached,
             lastIndexedAt: lastIndexed,
-            frameCount: frameCount
+            frameCount: frameCount,
+            personCount: personCount,
+            indexingMode: indexingMode,
+            indexingPath: indexingPath
         )
+    }
+
+    private static func columnCount(_ statement: OpaquePointer) -> Int32 {
+        sqlite3_column_count(statement)
+    }
+
+    private static func optionalFloatColumn(_ statement: OpaquePointer, _ index: Int32) -> Float? {
+        guard sqlite3_column_type(statement, index) != SQLITE_NULL else { return nil }
+        return Float(sqlite3_column_double(statement, index))
+    }
+
+    private static func optionalDoubleColumn(_ statement: OpaquePointer, _ index: Int32) -> TimeInterval? {
+        guard sqlite3_column_type(statement, index) != SQLITE_NULL else { return nil }
+        return sqlite3_column_double(statement, index)
     }
 
     private static func stringColumn(_ statement: OpaquePointer, _ index: Int32) -> String {

@@ -29,7 +29,7 @@ final class PrewarmPipeline {
         }
     }
 
-    func schedule(items: [MediaItem], focusIndex: Int, radius: Int = 3) {
+    func schedule(items: [MediaItem], focusIndex: Int, radius: Int = FeedScrollTuning.prewarmRadius) {
         guard !items.isEmpty else { return }
 
         for offset in -radius...radius {

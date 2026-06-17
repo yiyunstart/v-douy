@@ -41,32 +41,22 @@ enum PlaceholderNameGenerator {
 // MARK: - Centroid
 
 enum PersonCentroidService {
-    /// 仅 `confirmed` 脸参与质心；若无 confirmed 则用 quality 最高的 proposed 作临时质心。
     static func recompute(
         personID: UUID,
         faces: [FaceRecord]
     ) -> Data? {
-        let confirmed = faces
-            .filter { $0.personID == personID && $0.confirmationStatus == .confirmed }
-            .map(\.embedding)
-            .filter { !$0.isEmpty }
+        let embeddings = faces
+            .filter { $0.personID == personID && !$0.embedding.isEmpty }
+            .map { normalizeEmbedding($0.embedding) }
 
-        if let first = confirmed.first {
-            if confirmed.count == 1 {
-                return normalizeEmbedding(first)
-            }
-            let sum = confirmed.dropFirst().reduce(normalizeEmbedding(first)) { partial, next in
-                addEmbeddings(partial, normalizeEmbedding(next))
-            }
-            return normalizeEmbedding(sum)
+        guard let first = embeddings.first else { return nil }
+        if embeddings.count == 1 {
+            return first
         }
-
-        let proposed = faces
-            .filter { $0.personID == personID && $0.confirmationStatus == .proposed && !$0.embedding.isEmpty }
-        guard let bestProposed = proposed.max(by: { $0.qualityScore < $1.qualityScore }) else {
-            return nil
+        let sum = embeddings.dropFirst().reduce(first) { partial, next in
+            addEmbeddings(partial, next)
         }
-        return normalizeEmbedding(bestProposed.embedding)
+        return normalizeEmbedding(sum)
     }
 
     static func normalizeEmbedding(_ data: Data) -> Data {
