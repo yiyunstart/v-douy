@@ -40,4 +40,30 @@ enum PortraitCachingPipeline {
             bucketIndex: bucketIndex
         )
     }
+
+    /// 无脸时取画面中心正方形，仅供展示；`eligibleForRecognition` 应为 false。
+    static func makeFallbackFrame(
+        cgImage: CGImage,
+        timestamp: TimeInterval,
+        bucketIndex: Int = 0
+    ) -> Candidate? {
+        guard let portrait = PersonPortraitCropService.cropAndEncodeCenterSquare(from: cgImage),
+              let portraitImage = UIImage(data: portrait.jpegData)?.cgImage else {
+            return nil
+        }
+        let imageSize = CGSize(width: cgImage.width, height: cgImage.height)
+        let bounds = PersonPortraitCropService.normalizedCenterSquareBounds(imageSize: imageSize)
+        let quality = min(0.15, Float(portrait.pixelSize) / Float(PersonPortraitPolicy.maxPortraitEdgePixels))
+
+        return Candidate(
+            timestamp: timestamp,
+            boundingBox: bounds,
+            portraitJPEGData: portrait.jpegData,
+            portraitPixelSize: portrait.pixelSize,
+            portraitCGImage: portraitImage,
+            qualityComposite: quality,
+            faceScore: 0,
+            bucketIndex: bucketIndex
+        )
+    }
 }

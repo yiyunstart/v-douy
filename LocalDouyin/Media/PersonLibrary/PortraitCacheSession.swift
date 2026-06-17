@@ -65,4 +65,28 @@ final class PortraitCacheSession {
     func allCandidates() -> [PortraitCachingPipeline.Candidate] {
         slots.map(\.best)
     }
+
+    func bestFallbackFrame() -> PortraitCachingPipeline.Candidate? {
+        bestFallback
+    }
+
+    @discardableResult
+    func ingestFallback(_ candidate: PortraitCachingPipeline.Candidate) -> IngestResult {
+        let isFirst = bestFallback == nil
+        if isFirst || candidate.qualityComposite > (bestFallback?.qualityComposite ?? 0) {
+            bestFallback = candidate
+            return IngestResult(
+                slotID: PersonLibraryStore.fallbackFrameSlotID(for: mediaItemID),
+                isNewSlot: isFirst,
+                shouldPublish: true
+            )
+        }
+        return IngestResult(
+            slotID: PersonLibraryStore.fallbackFrameSlotID(for: mediaItemID),
+            isNewSlot: false,
+            shouldPublish: false
+        )
+    }
+
+    private var bestFallback: PortraitCachingPipeline.Candidate?
 }

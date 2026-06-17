@@ -179,13 +179,15 @@ final class FaceIndexingPipeline {
 
         if PersonLibraryPreferences.portraitCachingEnabled,
            !store.isPortraitCached(mediaItem.id) {
-            let slots = portraitSession?.allSlots() ?? []
-            if slots.isEmpty {
+            let faceSlots = portraitSession?.allSlots() ?? []
+            let fallbackFrame = faceSlots.isEmpty ? portraitSession?.bestFallbackFrame() : nil
+            if faceSlots.isEmpty, fallbackFrame == nil {
                 try store.markPortraitCacheAttemptComplete(mediaItem.id, frameCount: sampledFrameCount)
             } else {
                 try store.finalizePortraitCache(
                     for: mediaItem,
-                    slots: slots,
+                    faceSlots: faceSlots,
+                    fallbackFrame: fallbackFrame,
                     sampledFrameCount: sampledFrameCount,
                     path: path
                 )
@@ -432,12 +434,32 @@ final class FaceIndexingPipeline {
         let detections = try detector.detectFaces(in: cgImage)
         let imageSize = CGSize(width: cgImage.width, height: cgImage.height)
         let ranked = FaceQualityGate.rankDetections(detections, imageSize: imageSize)
-        guard !ranked.isEmpty else { return false }
 
         let bucket = FaceQualityGate.samplingBucket(
             for: timestamp,
             interval: PersonLibraryPreferences.faceSamplingInterval
         )
+
+        if ranked.isEmpty {
+            if portraitStageActive,
+               let fallback = PortraitCachingPipeline.makeFallbackFrame(
+                   cgImage: cgImage,
+                   timestamp: timestamp,
+                   bucketIndex: bucket
+               ) {
+                let result = portraitSession(for: mediaItem, path: path).ingestFallback(fallback)
+                if result.shouldPublish {
+                    store.publishPortraitDraft(
+                        mediaItemID: mediaItem.id,
+                        slotID: result.slotID,
+                        candidate: fallback,
+                        eligibleForRecognition: false
+                    )
+                }
+                return true
+            }
+            return false
+        }
 
         var portraitIngested = 0
         var recognitionIngested = 0
@@ -510,6 +532,10 @@ final class FaceIndexingPipeline {
                     continue
                 }
             }
+        }
+
+        if portraitIngested > 0 {
+            store.removePortraitFallbackDraft(for: mediaItem.id)
         }
 
         if portraitIngested == 0, recognitionIngested == 0, !ranked.isEmpty {

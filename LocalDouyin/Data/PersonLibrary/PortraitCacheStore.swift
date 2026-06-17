@@ -12,9 +12,46 @@ enum PortraitCacheStore {
         let portraitPixelSize: Int
         let faceBoundingBox: NormalizedRect
         let isDraft: Bool
+        /// 为 false 表示无脸中心帧占位，阶段二 Re-ID 应跳过。
+        let eligibleForRecognition: Bool
         let updatedAt: Date
 
         var id: UUID { slotID }
+
+        init(
+            slotID: UUID,
+            portraitPath: String,
+            timestamp: TimeInterval,
+            qualityScore: Float,
+            portraitPixelSize: Int,
+            faceBoundingBox: NormalizedRect,
+            isDraft: Bool,
+            eligibleForRecognition: Bool = true,
+            updatedAt: Date
+        ) {
+            self.slotID = slotID
+            self.portraitPath = portraitPath
+            self.timestamp = timestamp
+            self.qualityScore = qualityScore
+            self.portraitPixelSize = portraitPixelSize
+            self.faceBoundingBox = faceBoundingBox
+            self.isDraft = isDraft
+            self.eligibleForRecognition = eligibleForRecognition
+            self.updatedAt = updatedAt
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            slotID = try container.decode(UUID.self, forKey: .slotID)
+            portraitPath = try container.decode(String.self, forKey: .portraitPath)
+            timestamp = try container.decode(TimeInterval.self, forKey: .timestamp)
+            qualityScore = try container.decode(Float.self, forKey: .qualityScore)
+            portraitPixelSize = try container.decode(Int.self, forKey: .portraitPixelSize)
+            faceBoundingBox = try container.decode(NormalizedRect.self, forKey: .faceBoundingBox)
+            isDraft = try container.decode(Bool.self, forKey: .isDraft)
+            eligibleForRecognition = try container.decodeIfPresent(Bool.self, forKey: .eligibleForRecognition) ?? true
+            updatedAt = try container.decode(Date.self, forKey: .updatedAt)
+        }
     }
 
     struct Manifest: Codable, Sendable {
@@ -64,7 +101,8 @@ enum PortraitCacheStore {
         qualityScore: Float,
         portraitPixelSize: Int,
         faceBoundingBox: NormalizedRect,
-        asDraft: Bool
+        asDraft: Bool,
+        eligibleForRecognition: Bool = true
     ) throws -> Bool {
         let directory = mediaDirectory(for: mediaItemID)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -91,6 +129,7 @@ enum PortraitCacheStore {
             portraitPixelSize: portraitPixelSize,
             faceBoundingBox: faceBoundingBox,
             isDraft: asDraft,
+            eligibleForRecognition: eligibleForRecognition,
             updatedAt: Date()
         )
 
@@ -123,6 +162,7 @@ enum PortraitCacheStore {
                     portraitPixelSize: $0.portraitPixelSize,
                     faceBoundingBox: $0.faceBoundingBox,
                     isDraft: false,
+                    eligibleForRecognition: $0.eligibleForRecognition,
                     updatedAt: Date()
                 )
             },
@@ -184,6 +224,29 @@ enum PortraitCacheStore {
 
     static func loadFaceSlots(for mediaItemID: String) -> [FaceSlot] {
         loadManifest(for: mediaItemID)?.faces ?? []
+    }
+
+    static func recognitionEligibleFaceSlots(for mediaItemID: String) -> [FaceSlot] {
+        loadFaceSlots(for: mediaItemID).filter(\.eligibleForRecognition)
+    }
+
+    @discardableResult
+    static func removeSlot(for mediaItemID: String, slotID: UUID) -> Bool {
+        guard var manifest = loadManifest(for: mediaItemID) else { return false }
+        guard let index = manifest.faces.firstIndex(where: { $0.slotID == slotID }) else { return false }
+        let removed = manifest.faces.remove(at: index)
+        try? FileManager.default.removeItem(atPath: removed.portraitPath)
+        if manifest.faces.isEmpty {
+            delete(for: mediaItemID)
+        } else {
+            manifest = Manifest(
+                mediaItemID: mediaItemID,
+                faces: manifest.faces,
+                updatedAt: Date()
+            )
+            try? writeManifest(manifest)
+        }
+        return true
     }
 
     static func loadCGImage(for mediaItemID: String, slotID: UUID? = nil) -> CGImage? {

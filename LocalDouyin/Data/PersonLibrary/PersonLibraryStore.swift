@@ -926,10 +926,17 @@ final class PersonLibraryStore {
     private func feedEntriesFromPortraitCache(_ mediaItemID: String) throws -> [FeedPersonAvatarEntry] {
         let slots = PortraitCacheStore.loadFaceSlots(for: mediaItemID)
         let sorted = slots.sorted { $0.qualityScore > $1.qualityScore }
+        let faceSlots = sorted.filter(\.eligibleForRecognition)
+        let displaySlots = faceSlots.isEmpty ? sorted : sorted.filter(\.eligibleForRecognition)
         var entries: [FeedPersonAvatarEntry] = []
-        for (index, slot) in sorted.enumerated() {
+        for (index, slot) in displaySlots.enumerated() {
             guard let image = UIImage(contentsOfFile: slot.portraitPath) else { continue }
-            let label = sorted.count > 1 ? "出镜者 \(index + 1)" : "出镜者"
+            let label: String
+            if !slot.eligibleForRecognition {
+                label = "画面"
+            } else {
+                label = displaySlots.count > 1 ? "出镜者 \(index + 1)" : "出镜者"
+            }
             entries.append(
                 FeedPersonAvatarEntry(
                     id: Self.portraitCachePlaceholderPersonID(for: mediaItemID, slotID: slot.slotID),
@@ -968,6 +975,14 @@ final class PersonLibraryStore {
         portraitCachePlaceholderPersonID(
             for: mediaItemID,
             slotID: UUID(uuidString: "00000000-0000-4000-8000-000000000001")!
+        )
+    }
+
+    /// 无脸中心帧占位槽（稳定 ID，不参与阶段二）。
+    static func fallbackFrameSlotID(for mediaItemID: String) -> UUID {
+        portraitCachePlaceholderPersonID(
+            for: mediaItemID,
+            slotID: UUID(uuidString: "00000000-0000-4000-8000-000000000002")!
         )
     }
 
@@ -1188,7 +1203,8 @@ final class PersonLibraryStore {
     func publishPortraitDraft(
         mediaItemID: String,
         slotID: UUID,
-        candidate: PortraitCachingPipeline.Candidate
+        candidate: PortraitCachingPipeline.Candidate,
+        eligibleForRecognition: Bool = true
     ) {
         do {
             let updated = try PortraitCacheStore.saveOrUpgradeSlot(
@@ -1199,7 +1215,8 @@ final class PersonLibraryStore {
                 qualityScore: candidate.qualityComposite,
                 portraitPixelSize: candidate.portraitPixelSize,
                 faceBoundingBox: candidate.boundingBox,
-                asDraft: true
+                asDraft: true,
+                eligibleForRecognition: eligibleForRecognition
             )
             if updated {
                 notifyChange(debounced: false)
@@ -1208,6 +1225,15 @@ final class PersonLibraryStore {
             PersonLibraryLog.logger.debug(
                 "Portrait draft save failed for \(mediaItemID, privacy: .public): \(error.localizedDescription, privacy: .public)"
             )
+        }
+    }
+
+    func removePortraitFallbackDraft(for mediaItemID: String) {
+        if PortraitCacheStore.removeSlot(
+            for: mediaItemID,
+            slotID: Self.fallbackFrameSlotID(for: mediaItemID)
+        ) {
+            notifyChange(debounced: false)
         }
     }
 
@@ -1225,7 +1251,8 @@ final class PersonLibraryStore {
     /// 阶段一结束：写入全部脸槽并标记 portrait_cached。
     func finalizePortraitCache(
         for mediaItem: MediaItem,
-        slots: [(slotID: UUID, candidate: PortraitCachingPipeline.Candidate)],
+        faceSlots: [(slotID: UUID, candidate: PortraitCachingPipeline.Candidate)],
+        fallbackFrame: PortraitCachingPipeline.Candidate?,
         sampledFrameCount: Int,
         path: PersonLibraryIndexingPath
     ) throws {
@@ -1235,16 +1262,39 @@ final class PersonLibraryStore {
                 return
             }
 
-            for (slotID, candidate) in slots {
+            PortraitCacheStore.removeSlot(
+                for: mediaItem.id,
+                slotID: Self.fallbackFrameSlotID(for: mediaItem.id)
+            )
+
+            var allSlots: [(slotID: UUID, candidate: PortraitCachingPipeline.Candidate, eligible: Bool)] = []
+            for entry in faceSlots {
+                allSlots.append((entry.slotID, entry.candidate, true))
+            }
+            if faceSlots.isEmpty, let fallbackFrame {
+                allSlots.append((
+                    Self.fallbackFrameSlotID(for: mediaItem.id),
+                    fallbackFrame,
+                    false
+                ))
+            }
+
+            guard !allSlots.isEmpty else {
+                try markPortraitCacheAttemptComplete(mediaItem.id, frameCount: sampledFrameCount)
+                return
+            }
+
+            for entry in allSlots {
                 try PortraitCacheStore.saveOrUpgradeSlot(
                     mediaItemID: mediaItem.id,
-                    slotID: slotID,
-                    jpegData: candidate.portraitJPEGData,
-                    timestamp: candidate.timestamp,
-                    qualityScore: candidate.qualityComposite,
-                    portraitPixelSize: candidate.portraitPixelSize,
-                    faceBoundingBox: candidate.boundingBox,
-                    asDraft: false
+                    slotID: entry.slotID,
+                    jpegData: entry.candidate.portraitJPEGData,
+                    timestamp: entry.candidate.timestamp,
+                    qualityScore: entry.candidate.qualityComposite,
+                    portraitPixelSize: entry.candidate.portraitPixelSize,
+                    faceBoundingBox: entry.candidate.boundingBox,
+                    asDraft: false,
+                    eligibleForRecognition: entry.eligible
                 )
             }
             try PortraitCacheStore.finalizeDrafts(for: mediaItem.id)
@@ -1252,7 +1302,7 @@ final class PersonLibraryStore {
             if !PersonLibraryPreferences.faceRecognitionEnabled {
                 try materializePortraitOnlyPersonsLocked(
                     for: mediaItem,
-                    slots: slots
+                    slots: allSlots.map { ($0.slotID, $0.candidate, $0.eligible) }
                 )
             }
 
@@ -1261,7 +1311,7 @@ final class PersonLibraryStore {
             state.portraitCached = true
             state.lastIndexedAt = Date()
             state.frameCount = max(state.frameCount, sampledFrameCount)
-            state.personCount = max(state.personCount, slots.count)
+            state.personCount = max(state.personCount, allSlots.count)
             state.indexingPath = path.rawValue
             try database.upsertIndexState(state)
             notifyChange(debounced: batchIngestDepth > 0)
@@ -1271,17 +1321,24 @@ final class PersonLibraryStore {
     /// 未开阶段二时：每张脸槽对应一个独立 Person（不做跨脸归并）。
     private func materializePortraitOnlyPersonsLocked(
         for mediaItem: MediaItem,
-        slots: [(slotID: UUID, candidate: PortraitCachingPipeline.Candidate)]
+        slots: [(slotID: UUID, candidate: PortraitCachingPipeline.Candidate, eligibleForRecognition: Bool)]
     ) throws {
         try ensureDatabaseReadyLocked()
         let sorted = slots.sorted { $0.candidate.qualityComposite > $1.candidate.qualityComposite }
+        let faceSlots = sorted.filter(\.eligibleForRecognition)
 
         for (index, entry) in sorted.enumerated() {
             let personID = Self.portraitCachePlaceholderPersonID(
                 for: mediaItem.id,
                 slotID: entry.slotID
             )
-            let displayName = sorted.count > 1 ? "出镜者 \(index + 1)" : "出镜者"
+            let displayName: String
+            if !entry.eligibleForRecognition {
+                displayName = "画面"
+            } else {
+                let faceIndex = faceSlots.firstIndex(where: { $0.slotID == entry.slotID }) ?? index
+                displayName = faceSlots.count > 1 ? "出镜者 \(faceIndex + 1)" : "出镜者"
+            }
 
             var person = try database.fetchPerson(id: personID)
             if person == nil {
@@ -1372,7 +1429,7 @@ final class PersonLibraryStore {
         guard PersonLibraryPreferences.faceRecognitionEnabled else { return }
         guard !isMediaIndexed(mediaItem.id) else { return }
 
-        let slots = PortraitCacheStore.loadFaceSlots(for: mediaItem.id)
+        let slots = PortraitCacheStore.recognitionEligibleFaceSlots(for: mediaItem.id)
         guard !slots.isEmpty else { return }
 
         var representatives: [VideoTrackRepresentative] = []
