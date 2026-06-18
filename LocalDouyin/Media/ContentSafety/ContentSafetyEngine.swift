@@ -5,26 +5,20 @@ import UIKit
 
 typealias ContentSafetyDetectionHandler = @Sendable (ContentSafetyFrameResult, VideoDisplayMetadata) -> Void
 
-// MARK: - Frame Extraction
-
-private enum ContentSafetyFrameExtractor {
-    static func extractFrame(from asset: AVAsset, at time: TimeInterval, mediaItemID: String) async throws -> CGImage {
-        try await VisionFrameBus.shared.frame(for: mediaItemID, asset: asset, at: time)
-    }
-}
-
 // MARK: - Sampling
 
 final class ContentSafetySamplingCoordinator {
-    private var timer: Timer?
     private weak var player: AVPlayer?
     private var mediaItem: MediaItem?
     private var metadata: VideoDisplayMetadata = .portraitFillDefault
-    private var lastSampleBucket: String?
+    private var lastPresentedBucket: Int?
+    private var lastRealtimeBucketKey: String?
     private var inFlightSample = false
+    private var resampleWhenIdle = false
     private var onDetection: ContentSafetyDetectionHandler?
     private var timeline: ContentSafetyTimeline?
     private var timelineDirty = false
+    private let frameCapture = PlaybackVideoFrameCapture()
 
     func attach(
         player: AVPlayer,
@@ -39,11 +33,12 @@ final class ContentSafetySamplingCoordinator {
             self.mediaItem = mediaItem
             self.metadata = metadata
             self.onDetection = onDetection
-            self.lastSampleBucket = nil
+            self.lastPresentedBucket = nil
+            self.lastRealtimeBucketKey = nil
             self.timeline = ContentSafetyAnalysisCache.shared.load(mediaItemID: mediaItem.id, item: mediaItem)
             self.timelineDirty = false
-            self.scheduleTimer()
-            self.sampleCurrentFrame(force: true)
+            self.frameCapture.attach(to: player)
+            self.tickPlayback(force: true)
         }
     }
 
@@ -59,33 +54,9 @@ final class ContentSafetySamplingCoordinator {
         }
     }
 
-    private func scheduleTimer() {
-        timer?.invalidate()
-        let interval = ContentSafetyPreferences.samplingInterval
-        timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
-            self?.sampleCurrentFrame(force: false)
-        }
-        if let timer {
-            RunLoop.main.add(timer, forMode: .common)
-        }
-    }
-
-    private func detachOnMain() {
-        flushTimelineIfNeeded()
-        timer?.invalidate()
-        timer = nil
-        player = nil
-        mediaItem = nil
-        timeline = nil
-        timelineDirty = false
-        lastSampleBucket = nil
-        inFlightSample = false
-        onDetection = nil
-    }
-
-    private func sampleCurrentFrame(force: Bool) {
-        guard !inFlightSample,
-              ContentSafetyPreferences.shouldRun,
+    /// 由 `CADisplayLink` 驱动：有缓存则按桶读缓存，无缓存则按设置采样间隔实时检测。
+    func tickPlayback(force: Bool = false) {
+        guard ContentSafetyPreferences.shouldRun,
               let player,
               let mediaItem,
               let item = player.currentItem,
@@ -94,61 +65,115 @@ final class ContentSafetySamplingCoordinator {
         let seconds = CMTimeGetSeconds(player.currentTime())
         guard seconds.isFinite, seconds >= 0 else { return }
 
-        let interval = ContentSafetyPreferences.samplingInterval
-        let bucket = Int(seconds / interval)
-        let sampleKey = "\(mediaItem.id)-\(bucket)"
-        guard sampleKey != lastSampleBucket || force else { return }
-        lastSampleBucket = sampleKey
-
-        let capturedMetadata = metadata
-
-        if let cachedBucket = timeline?.bucket(containing: seconds) {
-            let result = Self.frameResult(from: cachedBucket, timestamp: seconds)
-            handler(result, capturedMetadata)
+        if let timeline, let cachedBucket = timeline.bucket(containing: seconds) {
+            let cacheInterval = timeline.bucketInterval
+            guard cacheInterval > 0 else { return }
+            let bucketIndex = Int(floor(seconds / cacheInterval))
+            if force || lastPresentedBucket != bucketIndex {
+                lastPresentedBucket = bucketIndex
+                handler(Self.frameResult(from: cachedBucket, timestamp: seconds), metadata)
+            }
             return
         }
+
+        let interval = ContentSafetyPreferences.samplingInterval
+        guard interval > 0 else { return }
+
+        let bucketIndex = Int(floor(seconds / interval))
+
+        let sampleKey = "\(mediaItem.id)-\(bucketIndex)"
+        guard force || sampleKey != lastRealtimeBucketKey else { return }
+
+        if inFlightSample {
+            resampleWhenIdle = true
+            return
+        }
+
+        lastRealtimeBucketKey = sampleKey
+        lastPresentedBucket = bucketIndex
+
+        let capturedMetadata = metadata
+        let capturedPlayer = player
+        let capturedItem = mediaItem
+        let capturedSeconds = seconds
 
         inFlightSample = true
 
         Task {
             defer {
                 DispatchQueue.main.async { [weak self] in
-                    self?.inFlightSample = false
+                    guard let self else { return }
+                    self.inFlightSample = false
+                    if self.resampleWhenIdle {
+                        self.resampleWhenIdle = false
+                        self.lastRealtimeBucketKey = nil
+                        self.tickPlayback(force: false)
+                    }
                 }
             }
             guard !Task.isCancelled else { return }
             do {
-                let cgImage = try await ContentSafetyFrameExtractor.extractFrame(
-                    from: item.asset,
-                    at: seconds,
-                    mediaItemID: mediaItem.id
+                let cgImage = try await Self.extractPlaybackFrame(
+                    player: capturedPlayer,
+                    mediaItem: capturedItem,
+                    playerItem: item,
+                    at: capturedSeconds,
+                    frameCapture: frameCapture
                 )
                 let result = await ContentSafetyDetectionRunner.analyze(
                     cgImage: cgImage,
-                    timestamp: seconds
+                    timestamp: capturedSeconds
                 )
                 await MainActor.run { [weak self] in
-                    self?.recordDetection(result, mediaItem: mediaItem)
+                    self?.recordDetection(result, mediaItem: capturedItem)
                 }
                 DispatchQueue.main.async {
                     handler(result, capturedMetadata)
                 }
             } catch {
                 let result = ContentSafetyFrameResult(
-                    timestamp: seconds,
+                    timestamp: capturedSeconds,
                     imageSize: .zero,
                     detections: [],
                     modelReady: NudeNetDetector.shared.isModelReady,
                     statusMessage: NudeNetDetector.shared.statusMessage
                 )
                 await MainActor.run { [weak self] in
-                    self?.recordDetection(result, mediaItem: mediaItem)
+                    self?.recordDetection(result, mediaItem: capturedItem)
                 }
                 DispatchQueue.main.async {
                     handler(result, capturedMetadata)
                 }
             }
         }
+    }
+
+    private func detachOnMain() {
+        flushTimelineIfNeeded()
+        frameCapture.detach()
+        player = nil
+        mediaItem = nil
+        timeline = nil
+        timelineDirty = false
+        lastPresentedBucket = nil
+        lastRealtimeBucketKey = nil
+        inFlightSample = false
+        resampleWhenIdle = false
+        onDetection = nil
+    }
+
+    private static func extractPlaybackFrame(
+        player: AVPlayer,
+        mediaItem: MediaItem,
+        playerItem: AVPlayerItem,
+        at seconds: TimeInterval,
+        frameCapture: PlaybackVideoFrameCapture
+    ) async throws -> CGImage {
+        let cmTime = CMTime(seconds: seconds, preferredTimescale: 600)
+        if let image = frameCapture.copyFrame(at: cmTime) {
+            return image
+        }
+        return try await VisionFrameBus.shared.frame(for: mediaItem.id, asset: playerItem.asset, at: seconds)
     }
 
     private func recordDetection(_ result: ContentSafetyFrameResult, mediaItem: MediaItem) {
@@ -343,6 +368,7 @@ final class ContentSafetyEngine {
     }
 
     @objc private func displayTick() {
+        samplingCoordinator.tickPlayback()
         refreshPresentation()
     }
 

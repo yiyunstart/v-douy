@@ -74,12 +74,7 @@ enum ContentSafetyHighlightStyle: String, CaseIterable, Identifiable {
     }
 
     var needsAnimation: Bool {
-        switch self {
-        case .eyeRings, .auroraGlow, .flowRibbon, .haloBloom, .orbitPulse:
-            return true
-        case .none, .glassCard, .prismBracket, .starAnchor:
-            return false
-        }
+        self != .none
     }
 
     static func resolved(fromStoredRaw raw: String) -> ContentSafetyHighlightStyle {

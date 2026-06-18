@@ -10,6 +10,7 @@ struct ContentSafetySettingsSection: View {
     @State private var highlightScale = Double(ContentSafetyPreferences.highlightScale)
     @State private var highlightOpacity = Double(ContentSafetyPreferences.highlightOpacity)
     @State private var nudeNetClassesExpanded = false
+    @State private var showClearCacheConfirm = false
 
     private var detectionEnabled: Bool {
         nudeNetEnabled && ContentSafetyPreferences.hasAnyNudeNetClassEnabled
@@ -51,6 +52,26 @@ struct ContentSafetySettingsSection: View {
             }
 
             if detectionEnabled {
+                Text("播放时实时检测：有缓存读缓存，无缓存按采样间隔检测并自动保存。再次播放同一段会直接用缓存。")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+
+                Button("清除检测缓存", role: .destructive) {
+                    showClearCacheConfirm = true
+                }
+                .confirmationDialog(
+                    "清除全部 NudeNet 检测缓存？",
+                    isPresented: $showClearCacheConfirm,
+                    titleVisibility: .visible
+                ) {
+                    Button("清除", role: .destructive) {
+                        MediaAnalysisStore.clear(kind: .safety)
+                    }
+                    Button("取消", role: .cancel) {}
+                } message: {
+                    Text("不影响其他分析缓存。下次播放将重新实时检测。")
+                }
+
                 Picker("检测框样式", selection: $highlightStyle) {
                     ForEach(ContentSafetyHighlightStyle.allCases) { style in
                         Text(style.displayName).tag(style)
@@ -90,15 +111,6 @@ struct ContentSafetySettingsSection: View {
                 }
 
                 Toggle("显示中文标签", isOn: $showLabels)
-
-                HStack {
-                    Text("置信度阈值")
-                    Spacer()
-                    Text(String(format: "%.2f", confidence))
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                }
-                Slider(value: $confidence, in: 0.05...0.95)
 
                 HStack {
                     Text("采样间隔")
@@ -154,21 +166,21 @@ struct ContentSafetySettingsSection: View {
         case .none:
             return "仅显示标签（若开启），不绘制检测区域。"
         case .eyeRings:
-            return "三层脉冲虚线眼环，风格接近 Vision Lab。"
+            return "四层脉冲虚线环 + 旋转圆锥渐变 + 轨道光点，霓虹眼环。"
         case .auroraGlow:
-            return "多层极光圆环，冷暖双色呼吸。"
+            return "多层极光圆环叠加径向光晕，冷暖三色呼吸。"
         case .glassCard:
-            return "圆形磨砂底 + 彩色描边 + 顶部高光线。"
+            return "圆形磨砂底 + 彩色描边 + 顶部高光线 + 底层光晕。"
         case .flowRibbon:
-            return "双层反向流光沿圆环流动，霓虹感强。"
+            return "双层反向流光沿圆环流动 + 圆锥主环。"
         case .haloBloom:
-            return "外圈柔光晕 + 内圈细圆线，整体轻盈。"
+            return "外圈柔光晕 + 内圈细圆线，整体轻盈脉动。"
         case .prismBracket:
-            return "圆周四向弧角标，双层棱镜色。"
+            return "圆周四向弧角标，双层棱镜色 + 旋转光带。"
         case .orbitPulse:
             return "虚线外轨道 + 沿圆环游动的光点。"
         case .starAnchor:
-            return "圆环四向菱形锚点 + 中心星芒。"
+            return "圆环四向菱形锚点 + 中心星芒 + 底层光晕。"
         }
     }
 

@@ -1,8 +1,9 @@
 import UIKit
 
 final class ContentSafetyOverlayView: UIView {
-    private var ringLayers: [String: CAShapeLayer] = [:]
     private var highlightLayers: [String: CAShapeLayer] = [:]
+    private var gradientLayers: [String: CAGradientLayer] = [:]
+    private var gradientMaskLayers: [String: CAShapeLayer] = [:]
     private var leaderLayers: [String: CAShapeLayer] = [:]
     private var labelLayers: [Int: CATextLayer] = [:]
     private var lastPresentation = ContentSafetyPresentation.empty
@@ -13,6 +14,9 @@ final class ContentSafetyOverlayView: UIView {
         UIColor(red: 1, green: 0.35, blue: 0.55, alpha: 1),
         UIColor(red: 0.95, green: 0.55, blue: 1, alpha: 1),
         UIColor(red: 1, green: 0.75, blue: 0.35, alpha: 1),
+        UIColor(red: 0.35, green: 0.92, blue: 1, alpha: 1),
+        UIColor(red: 0.55, green: 1, blue: 0.65, alpha: 1),
+        UIColor(red: 1, green: 0.45, blue: 0.85, alpha: 1),
     ]
 
     override init(frame: CGRect) {
@@ -43,12 +47,13 @@ final class ContentSafetyOverlayView: UIView {
 
     func clear() {
         lastPresentation = .empty
-        ringLayers.values.forEach { $0.removeFromSuperlayer() }
         highlightLayers.values.forEach { $0.removeFromSuperlayer() }
+        gradientLayers.values.forEach { $0.removeFromSuperlayer() }
+        gradientMaskLayers.removeAll(keepingCapacity: false)
         leaderLayers.values.forEach { $0.removeFromSuperlayer() }
         labelLayers.values.forEach { $0.removeFromSuperlayer() }
-        ringLayers.removeAll(keepingCapacity: false)
         highlightLayers.removeAll(keepingCapacity: false)
+        gradientLayers.removeAll(keepingCapacity: false)
         leaderLayers.removeAll(keepingCapacity: false)
         labelLayers.removeAll(keepingCapacity: false)
     }
@@ -68,7 +73,6 @@ final class ContentSafetyOverlayView: UIView {
             highlightScale: highlightScale
         )
         let activeTrackIDs = Set(renderItems.map(\.detection.trackID))
-        var activeRingKeys = Set<String>()
         var activeHighlightKeys = Set<String>()
         var activeLeaderKeys = Set<String>()
 
@@ -82,23 +86,10 @@ final class ContentSafetyOverlayView: UIView {
 
             let primary = color(for: detection.trackID)
             let secondary = color(for: detection.trackID + 1)
+            let accent = color(for: detection.trackID + 2)
             let phaseOffset = CGFloat(detection.trackID % 7) * 0.11
 
-            switch highlightStyle {
-            case .eyeRings:
-                let keys = drawPulsingEyeRings(
-                    trackID: detection.trackID,
-                    center: displayCircle.center,
-                    radius: displayCircle.radius,
-                    primaryColor: primary,
-                    secondaryColor: secondary,
-                    phaseOffset: phaseOffset,
-                    opacity: highlightOpacity
-                )
-                activeRingKeys.formUnion(keys)
-            case .none:
-                break
-            default:
+            if highlightStyle != .none {
                 let keys = drawHighlightStyle(
                     trackID: detection.trackID,
                     style: highlightStyle,
@@ -106,6 +97,8 @@ final class ContentSafetyOverlayView: UIView {
                     radius: displayCircle.radius,
                     color: primary,
                     secondaryColor: secondary,
+                    accentColor: accent,
+                    confidence: detection.confidence,
                     phaseOffset: phaseOffset,
                     opacity: highlightOpacity
                 )
@@ -153,8 +146,7 @@ final class ContentSafetyOverlayView: UIView {
         }
 
         pruneKeyedLayers(&leaderLayers, activeKeys: activeLeaderKeys)
-        pruneRingLayers(activeKeys: activeRingKeys, enabled: highlightStyle == .eyeRings)
-        pruneHighlightLayers(activeKeys: activeHighlightKeys, enabled: highlightStyle != .none && highlightStyle != .eyeRings)
+        pruneHighlightLayers(activeKeys: activeHighlightKeys, enabled: highlightStyle != .none)
     }
 
     private struct RenderItem {
@@ -194,6 +186,8 @@ final class ContentSafetyOverlayView: UIView {
         radius: CGFloat,
         color: UIColor,
         secondaryColor: UIColor,
+        accentColor: UIColor,
+        confidence: Float,
         phaseOffset: CGFloat,
         opacity: CGFloat
     ) -> Set<String> {
@@ -203,8 +197,10 @@ final class ContentSafetyOverlayView: UIView {
             radius: radius,
             color: color,
             secondaryColor: secondaryColor,
+            accentColor: accentColor,
             phase: lastEffectPhase,
-            phaseOffset: phaseOffset
+            phaseOffset: phaseOffset,
+            confidence: confidence
         )
         var keys = Set<String>()
 
@@ -212,68 +208,81 @@ final class ContentSafetyOverlayView: UIView {
             let key = highlightKey(trackID: trackID, index: index)
             keys.insert(key)
 
-            let strokeColor = scaledColor(spec.strokeColor, opacity: opacity)
-            let fillColor = spec.fillColor.map { scaledColor($0, opacity: opacity) }
+            switch spec {
+            case .shape(let layerSpec):
+                hideGradientLayer(for: key)
+                let strokeColor = scaledColor(layerSpec.strokeColor, opacity: opacity)
+                let fillColor = layerSpec.fillColor.map { scaledColor($0, opacity: opacity) }
 
-            let layer = highlightLayer(for: key)
-            layer.path = spec.path
-            layer.lineWidth = spec.lineWidth
-            layer.strokeColor = strokeColor.cgColor
-            layer.fillColor = fillColor?.cgColor
-            layer.lineDashPattern = spec.dashPattern?.map { NSNumber(value: $0) }
-            layer.lineDashPhase = spec.dashPhase
-            layer.lineCap = .round
-            layer.lineJoin = .round
-            layer.isHidden = false
+                let layer = highlightLayer(for: key)
+                layer.path = layerSpec.path
+                layer.lineWidth = layerSpec.lineWidth
+                layer.strokeColor = strokeColor.cgColor
+                layer.fillColor = fillColor?.cgColor
+                layer.lineDashPattern = layerSpec.dashPattern?.map { NSNumber(value: $0) }
+                layer.lineDashPhase = layerSpec.dashPhase
+                layer.lineCap = .round
+                layer.lineJoin = .round
+                layer.isHidden = false
 
-            if spec.glow {
-                applyGlow(to: layer, color: strokeColor, scale: spec.glowScale, opacity: opacity)
-            } else {
-                layer.shadowOpacity = 0
+                if layerSpec.glow {
+                    applyGlow(
+                        to: layer,
+                        color: strokeColor,
+                        scale: layerSpec.glowScale,
+                        opacity: opacity * layerSpec.glowIntensity
+                    )
+                } else {
+                    layer.shadowOpacity = 0
+                }
+
+            case .radialHalo(let haloCenter, let haloRadius, let colors):
+                hideShapeLayer(for: key)
+                let gradient = gradientLayer(for: key)
+                let frame = CGRect(
+                    x: haloCenter.x - haloRadius,
+                    y: haloCenter.y - haloRadius,
+                    width: haloRadius * 2,
+                    height: haloRadius * 2
+                )
+                gradient.frame = frame
+                gradient.type = .radial
+                gradient.colors = colors.map { scaledColor($0, opacity: opacity).cgColor }
+                gradient.locations = gradientLocationCount(for: colors)
+                gradient.startPoint = CGPoint(x: 0.5, y: 0.5)
+                gradient.endPoint = CGPoint(x: 1, y: 1)
+                gradient.mask = nil
+                gradient.isHidden = false
+
+            case .conicRing(let ringCenter, let ringRadius, let lineWidth, let colors, let rotation):
+                hideShapeLayer(for: key)
+                let gradient = gradientLayer(for: key)
+                let outer = ringRadius + lineWidth * 0.5
+                let inner = max(0, ringRadius - lineWidth * 0.5)
+                let frame = CGRect(
+                    x: ringCenter.x - outer,
+                    y: ringCenter.y - outer,
+                    width: outer * 2,
+                    height: outer * 2
+                )
+                gradient.frame = frame
+                gradient.type = .conic
+                gradient.colors = colors.map { scaledColor($0, opacity: opacity).cgColor }
+                gradient.locations = gradientLocationCount(for: colors)
+                gradient.startPoint = CGPoint(x: 0.5, y: 0.5)
+                gradient.endPoint = CGPoint(x: 0.5, y: 0)
+                gradient.transform = CATransform3DMakeRotation(rotation * .pi * 2, 0, 0, 1)
+
+                let mask = gradientMaskLayer(for: key)
+                let maskPath = CGMutablePath()
+                maskPath.addEllipse(in: CGRect(x: 0, y: 0, width: outer * 2, height: outer * 2))
+                let inset = outer - inner
+                maskPath.addEllipse(in: CGRect(x: inset, y: inset, width: inner * 2, height: inner * 2))
+                mask.path = maskPath
+                mask.fillRule = .evenOdd
+                gradient.mask = mask
+                gradient.isHidden = false
             }
-        }
-
-        return keys
-    }
-
-    @discardableResult
-    private func drawPulsingEyeRings(
-        trackID: Int,
-        center: CGPoint,
-        radius: CGFloat,
-        primaryColor: UIColor,
-        secondaryColor: UIColor,
-        phaseOffset: CGFloat,
-        opacity: CGFloat
-    ) -> Set<String> {
-        let phase = (lastEffectPhase + phaseOffset).truncatingRemainder(dividingBy: 1) * .pi * 2
-        var keys = Set<String>()
-
-        for ring in 0..<3 {
-            let key = ringKey(trackID: trackID, ring: ring)
-            keys.insert(key)
-
-            let pulse = sin(phase + CGFloat(ring) * 0.9)
-            let ringRadius = radius * (1 + 0.12 * pulse) * (1 + CGFloat(ring) * 0.18)
-            let alpha = (0.35 + 0.45 * (0.5 + 0.5 * sin(phase * 1.4 + CGFloat(ring)))) * opacity
-            let ringColor = ring.isMultiple(of: 2) ? primaryColor : secondaryColor
-
-            let layer = ringLayer(for: key)
-            layer.path = UIBezierPath(
-                arcCenter: center,
-                radius: ringRadius,
-                startAngle: 0,
-                endAngle: .pi * 2,
-                clockwise: true
-            ).cgPath
-            layer.fillColor = nil
-            layer.strokeColor = ringColor.withAlphaComponent(alpha).cgColor
-            layer.lineWidth = 2 + CGFloat(ring) * 0.6
-            layer.lineDashPattern = [NSNumber(value: 7 + ring * 2), NSNumber(value: 5 + ring)]
-            layer.lineDashPhase = phase * 18 + CGFloat(ring) * 10
-            layer.lineCap = .round
-            layer.isHidden = false
-            applyGlow(to: layer, color: ringColor.withAlphaComponent(alpha), scale: 0.85, opacity: opacity)
         }
 
         return keys
@@ -292,8 +301,8 @@ final class ContentSafetyOverlayView: UIView {
         let glowLayer = leaderLayer(for: glowKey)
         glowLayer.path = annotation.leaderCurvePath
         glowLayer.fillColor = nil
-        glowLayer.strokeColor = UIColor.white.withAlphaComponent(0.14 * opacity).cgColor
-        glowLayer.lineWidth = 4.5
+        glowLayer.strokeColor = UIColor.white.withAlphaComponent(0.22 * opacity).cgColor
+        glowLayer.lineWidth = 6
         glowLayer.lineDashPattern = nil
         glowLayer.lineCap = .round
         glowLayer.isHidden = false
@@ -304,12 +313,12 @@ final class ContentSafetyOverlayView: UIView {
         let strokeLayer = leaderLayer(for: strokeKey)
         strokeLayer.path = annotation.leaderCurvePath
         strokeLayer.fillColor = nil
-        strokeLayer.strokeColor = scaledColor(color.withAlphaComponent(0.92), opacity: opacity).cgColor
-        strokeLayer.lineWidth = 1.6
-        strokeLayer.lineDashPattern = [NSNumber(value: 9), NSNumber(value: 6)]
+        strokeLayer.strokeColor = scaledColor(color.withAlphaComponent(0.95), opacity: opacity).cgColor
+        strokeLayer.lineWidth = 2
+        strokeLayer.lineDashPattern = [NSNumber(value: 11), NSNumber(value: 5)]
         strokeLayer.lineCap = .round
         strokeLayer.isHidden = false
-        applyGlow(to: strokeLayer, color: scaledColor(color, opacity: opacity * 0.75), scale: 0.55, opacity: opacity)
+        applyGlow(to: strokeLayer, color: scaledColor(color, opacity: opacity * 0.85), scale: 0.72, opacity: opacity)
         keys.insert(strokeKey)
 
         let anchorRingKey = leaderKey(trackID: trackID, part: "ring")
@@ -342,14 +351,18 @@ final class ContentSafetyOverlayView: UIView {
         layer.string = text
         layer.font = font
         layer.fontSize = font.pointSize
-        layer.foregroundColor = UIColor.white.withAlphaComponent(0.96 * opacity).cgColor
-        layer.backgroundColor = UIColor.black.withAlphaComponent(0.58 * opacity).cgColor
-        layer.borderColor = scaledColor(color.withAlphaComponent(0.88), opacity: opacity).cgColor
-        layer.borderWidth = 1
-        layer.cornerRadius = 8
+        layer.foregroundColor = UIColor.white.withAlphaComponent(0.98 * opacity).cgColor
+        layer.backgroundColor = UIColor.black.withAlphaComponent(0.62 * opacity).cgColor
+        layer.borderColor = scaledColor(color.withAlphaComponent(0.95), opacity: opacity).cgColor
+        layer.borderWidth = 1.2
+        layer.cornerRadius = 9
         layer.alignmentMode = .center
         layer.contentsScale = UIScreen.main.scale
         layer.frame = frame
+        layer.shadowColor = scaledColor(color, opacity: opacity * 0.9).cgColor
+        layer.shadowRadius = 6
+        layer.shadowOpacity = Float(0.55 * opacity)
+        layer.shadowOffset = .zero
     }
 
     private func leaderLayer(for key: String) -> CAShapeLayer {
@@ -367,16 +380,6 @@ final class ContentSafetyOverlayView: UIView {
         "\(trackID)-\(part)"
     }
 
-    private func ringLayer(for key: String) -> CAShapeLayer {
-        if let existing = ringLayers[key] {
-            return existing
-        }
-        let layer = CAShapeLayer()
-        self.layer.addSublayer(layer)
-        ringLayers[key] = layer
-        return layer
-    }
-
     private func highlightLayer(for key: String) -> CAShapeLayer {
         if let existing = highlightLayers[key] {
             return existing
@@ -388,8 +391,36 @@ final class ContentSafetyOverlayView: UIView {
         return layer
     }
 
-    private func ringKey(trackID: Int, ring: Int) -> String {
-        "\(trackID)-\(ring)"
+    private func gradientLayer(for key: String) -> CAGradientLayer {
+        if let existing = gradientLayers[key] {
+            return existing
+        }
+        let layer = CAGradientLayer()
+        self.layer.insertSublayer(layer, at: 0)
+        gradientLayers[key] = layer
+        return layer
+    }
+
+    private func gradientMaskLayer(for key: String) -> CAShapeLayer {
+        if let existing = gradientMaskLayers[key] {
+            return existing
+        }
+        let layer = CAShapeLayer()
+        gradientMaskLayers[key] = layer
+        return layer
+    }
+
+    private func hideShapeLayer(for key: String) {
+        highlightLayers[key]?.isHidden = true
+    }
+
+    private func hideGradientLayer(for key: String) {
+        gradientLayers[key]?.isHidden = true
+    }
+
+    private func gradientLocationCount(for colors: [UIColor]) -> [NSNumber] {
+        guard colors.count > 1 else { return [0, 1] }
+        return (0..<colors.count).map { NSNumber(value: Double($0) / Double(colors.count - 1)) }
     }
 
     private func highlightKey(trackID: Int, index: Int) -> String {
@@ -424,25 +455,20 @@ final class ContentSafetyOverlayView: UIView {
         }
     }
 
-    private func pruneRingLayers(activeKeys: Set<String>, enabled: Bool) {
-        guard enabled else {
-            ringLayers.values.forEach { $0.isHidden = true }
-            return
-        }
-        for key in ringLayers.keys where !activeKeys.contains(key) {
-            ringLayers[key]?.removeFromSuperlayer()
-            ringLayers.removeValue(forKey: key)
-        }
-    }
-
     private func pruneHighlightLayers(activeKeys: Set<String>, enabled: Bool) {
         guard enabled else {
             highlightLayers.values.forEach { $0.isHidden = true }
+            gradientLayers.values.forEach { $0.isHidden = true }
             return
         }
         for key in highlightLayers.keys where !activeKeys.contains(key) {
             highlightLayers[key]?.removeFromSuperlayer()
             highlightLayers.removeValue(forKey: key)
+        }
+        for key in gradientLayers.keys where !activeKeys.contains(key) {
+            gradientLayers[key]?.removeFromSuperlayer()
+            gradientLayers.removeValue(forKey: key)
+            gradientMaskLayers.removeValue(forKey: key)
         }
     }
 
@@ -454,8 +480,8 @@ final class ContentSafetyOverlayView: UIView {
 
     private func applyGlow(to layer: CAShapeLayer, color: UIColor, scale: CGFloat, opacity: CGFloat = 1) {
         layer.shadowColor = color.cgColor
-        layer.shadowRadius = 8 * scale
-        layer.shadowOpacity = Float(0.65 * opacity)
+        layer.shadowRadius = 10 * scale
+        layer.shadowOpacity = Float(0.72 * opacity)
         layer.shadowOffset = .zero
     }
 

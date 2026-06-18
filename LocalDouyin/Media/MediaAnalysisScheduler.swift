@@ -3,9 +3,7 @@ import Foundation
 
 enum MediaAnalysisJobKind: Hashable, Sendable {
     case audio
-    case safety
     case vision
-    case safetyPrewarm
 }
 
 /// 统一分析调度：焦点 ±N 优先，inFlight 去重。
@@ -40,7 +38,6 @@ final class MediaAnalysisScheduler {
             let item = items[index]
             let highPriority = offset == 0
             enqueueAudio(for: item, highPriority: highPriority)
-            enqueueSafetyPrewarm(for: item, highPriority: highPriority)
             enqueueVision(for: item, highPriority: highPriority)
         }
 
@@ -55,7 +52,6 @@ final class MediaAnalysisScheduler {
         for itemID in ranked {
             guard let item = itemsByID[itemID] ?? items.first(where: { $0.id == itemID }) else { continue }
             enqueueAudio(for: item, highPriority: false)
-            enqueueSafetyPrewarm(for: item, highPriority: false)
             enqueueVision(for: item, highPriority: false)
         }
     }
@@ -67,16 +63,6 @@ final class MediaAnalysisScheduler {
         }
         start(item: item, kind: .audio, highPriority: highPriority) {
             _ = await HighlightExcerptAnalysisPrewarm.shared.profile(for: item, asset: nil, maxWait: nil)
-        }
-    }
-
-    func enqueueSafetyPrewarm(for item: MediaItem, highPriority: Bool) {
-        guard ContentSafetyPreferences.shouldRun else { return }
-        if ContentSafetyAnalysisCache.shared.load(mediaItemID: item.id, item: item) != nil {
-            return
-        }
-        start(item: item, kind: .safetyPrewarm, highPriority: highPriority) {
-            await ContentSafetyPrewarmService.prewarm(item: item)
         }
     }
 

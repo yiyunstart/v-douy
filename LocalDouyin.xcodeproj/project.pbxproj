@@ -161,7 +161,6 @@
 		B100000000000000000000C3 /* VisionAnalysisCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000C3 /* VisionAnalysisCache.swift */; };
 		B100000000000000000000C4 /* VisionAnalysisService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000C4 /* VisionAnalysisService.swift */; };
 		B100000000000000000000C5 /* MediaAnalysisScheduler.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000C5 /* MediaAnalysisScheduler.swift */; };
-		B100000000000000000000C6 /* ContentSafetyPrewarmService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000C6 /* ContentSafetyPrewarmService.swift */; };
 		B100000000000000000000C7 /* MediaAnalysisBackgroundTask.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000C7 /* MediaAnalysisBackgroundTask.swift */; };
 		B100000000000000000000C8 /* PlaybackCachePreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000C8 /* PlaybackCachePreferences.swift */; };
 		B100000000000000000000C9 /* VisionAnalysisPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000000C9 /* VisionAnalysisPreferences.swift */; };
@@ -392,7 +391,6 @@
 		F100000000000000000000C3 /* VisionAnalysisCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisionAnalysisCache.swift; sourceTree = "<group>"; };
 		F100000000000000000000C4 /* VisionAnalysisService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisionAnalysisService.swift; sourceTree = "<group>"; };
 		F100000000000000000000C5 /* MediaAnalysisScheduler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaAnalysisScheduler.swift; sourceTree = "<group>"; };
-		F100000000000000000000C6 /* ContentSafetyPrewarmService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentSafetyPrewarmService.swift; sourceTree = "<group>"; };
 		F100000000000000000000C7 /* MediaAnalysisBackgroundTask.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaAnalysisBackgroundTask.swift; sourceTree = "<group>"; };
 		F100000000000000000000C8 /* PlaybackCachePreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackCachePreferences.swift; sourceTree = "<group>"; };
 		F100000000000000000000C9 /* VisionAnalysisPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisionAnalysisPreferences.swift; sourceTree = "<group>"; };
@@ -882,7 +880,6 @@
 				F1000000000000000000008E /* NudeNetModelBundle.swift */,
 				F1000000000000000000008F /* NudeNetDetector.swift */,
 				F10000000000000000000093 /* ContentSafetyDetectionTracker.swift */,
-				F100000000000000000000C6 /* ContentSafetyPrewarmService.swift */,
 				F1000000000000000000008A /* ContentSafetyEngine.swift */,
 			);
 			path = ContentSafety;
@@ -1194,7 +1191,6 @@
 				B100000000000000000000C3 /* VisionAnalysisCache.swift in Sources */,
 				B100000000000000000000C4 /* VisionAnalysisService.swift in Sources */,
 				B100000000000000000000C5 /* MediaAnalysisScheduler.swift in Sources */,
-				B100000000000000000000C6 /* ContentSafetyPrewarmService.swift in Sources */,
 				B100000000000000000000C7 /* MediaAnalysisBackgroundTask.swift in Sources */,
 				B100000000000000000000C8 /* PlaybackCachePreferences.swift in Sources */,
 				B100000000000000000000C9 /* VisionAnalysisPreferences.swift in Sources */,

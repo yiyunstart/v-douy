@@ -21,9 +21,8 @@ final class ContentSafetyDetectionTracker {
     private let matchIoUThreshold: CGFloat = 0.25
     private let mergeIoUThreshold: CGFloat = 0.32
     private let presentationIoUThreshold: CGFloat = 0.35
-    private let maxMissedSamples = 2
-    private let boxSmoothingFactor: CGFloat = 0.22
-    private let confidenceSmoothingFactor: Float = 0.18
+    private let maxMissedSamples = 1
+    private let confidenceSmoothingFactor: Float = 0.35
     private let confidenceDisplayStep: Float = 0.05
 
     func reset() {
@@ -34,13 +33,17 @@ final class ContentSafetyDetectionTracker {
     }
 
     func ingest(_ result: ContentSafetyFrameResult, receivedAt: CFTimeInterval = CACurrentMediaTime()) {
+        if latestSample.timestamp.isFinite,
+           abs(result.timestamp - latestSample.timestamp) > ContentSafetyPreferences.samplingInterval {
+            tracks.removeAll(keepingCapacity: true)
+        }
         latestSample = result
         sampleReceivedAt = receivedAt
         associate(detections: Self.filterDetections(result.detections))
     }
 
     func presentation(at now: CFTimeInterval = CACurrentMediaTime()) -> ContentSafetyPresentation {
-        advanceDisplayTowardTargets(now: now)
+        advanceConfidenceDisplay(now: now)
 
         let mapped = tracks.map {
             StabilizedNsfwDetection(
@@ -97,6 +100,7 @@ final class ContentSafetyDetectionTracker {
             tracks[pair.trackIndex].label = detection.label
             tracks[pair.trackIndex].targetConfidence = detection.confidence
             tracks[pair.trackIndex].targetBox = detection.box
+            tracks[pair.trackIndex].displayBox = detection.box
             tracks[pair.trackIndex].missedSamples = 0
 
             matchedTrackIndices.insert(pair.trackIndex)
@@ -138,6 +142,7 @@ final class ContentSafetyDetectionTracker {
         tracks[index].label = detection.label
         tracks[index].targetConfidence = detection.confidence
         tracks[index].targetBox = detection.box
+        tracks[index].displayBox = detection.box
         tracks[index].missedSamples = 0
     }
 
@@ -177,20 +182,11 @@ final class ContentSafetyDetectionTracker {
         return kept
     }
 
-    private func advanceDisplayTowardTargets(now: CFTimeInterval) {
+    private func advanceConfidenceDisplay(now: CFTimeInterval) {
         guard !tracks.isEmpty else { return }
 
-        let interval = max(0.05, ContentSafetyPreferences.samplingInterval)
-        let elapsedSinceSample = sampleReceivedAt > 0 ? now - sampleReceivedAt : interval
-        let sampleBlend = min(1, max(0, elapsedSinceSample / interval))
-        let frameFactor = boxSmoothingFactor * (0.35 + 0.65 * sampleBlend)
-
         for index in tracks.indices {
-            tracks[index].displayBox = Self.lerp(
-                tracks[index].displayBox,
-                tracks[index].targetBox,
-                factor: frameFactor
-            )
+            tracks[index].displayBox = tracks[index].targetBox
 
             let rawConfidence = Self.lerp(
                 tracks[index].displayConfidence,
@@ -202,16 +198,6 @@ final class ContentSafetyDetectionTracker {
                 previous: tracks[index].displayConfidence
             )
         }
-    }
-
-    private static func lerp(_ from: NormalizedRect, _ to: NormalizedRect, factor: CGFloat) -> NormalizedRect {
-        let t = min(1, max(0, factor))
-        return NormalizedRect(
-            x: from.x + (to.x - from.x) * t,
-            y: from.y + (to.y - from.y) * t,
-            width: from.width + (to.width - from.width) * t,
-            height: from.height + (to.height - from.height) * t
-        )
     }
 
     private static func lerp(_ from: Float, _ to: Float, factor: Float) -> Float {
