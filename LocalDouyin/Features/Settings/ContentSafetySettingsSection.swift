@@ -166,21 +166,21 @@ struct ContentSafetySettingsSection: View {
         case .none:
             return "仅显示标签（若开启），不绘制检测区域。"
         case .eyeRings:
-            return "四层脉冲虚线环 + 旋转圆锥渐变 + 轨道光点，霓虹眼环。"
+            return "四层脉冲虚线环，柔和呼吸光晕。"
         case .auroraGlow:
-            return "多层极光圆环叠加径向光晕，冷暖三色呼吸。"
+            return "多层静态极光圆环叠加径向光晕，柔和呼吸。"
         case .glassCard:
-            return "圆形磨砂底 + 彩色描边 + 顶部高光线 + 底层光晕。"
+            return "圆形磨砂底 + 彩色描边 + 顶部高光线。"
         case .flowRibbon:
-            return "双层反向流光沿圆环流动 + 圆锥主环。"
+            return "双层静态虚线圆环，无旋转流光。"
         case .haloBloom:
             return "外圈柔光晕 + 内圈细圆线，整体轻盈脉动。"
         case .prismBracket:
-            return "圆周四向弧角标，双层棱镜色 + 旋转光带。"
+            return "圆周四向弧角标，双层棱镜色。"
         case .orbitPulse:
-            return "虚线外轨道 + 沿圆环游动的光点。"
+            return "静态虚线外轨道 + 内圈实线圆。"
         case .starAnchor:
-            return "圆环四向菱形锚点 + 中心星芒 + 底层光晕。"
+            return "圆环四向菱形锚点 + 底层光晕。"
         }
     }
 

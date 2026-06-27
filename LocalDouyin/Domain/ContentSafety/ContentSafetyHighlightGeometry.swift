@@ -58,7 +58,6 @@ enum ContentSafetyHighlightGeometry {
     enum HighlightLayerSpec {
         case shape(LayerSpec)
         case radialHalo(center: CGPoint, radius: CGFloat, colors: [UIColor])
-        case conicRing(center: CGPoint, radius: CGFloat, lineWidth: CGFloat, colors: [UIColor], rotation: CGFloat)
     }
 
     static func displayCircle(from viewRect: CGRect, scale: CGFloat) -> DisplayCircle {
@@ -84,7 +83,6 @@ enum ContentSafetyHighlightGeometry {
         let t = (phase + phaseOffset).truncatingRemainder(dividingBy: 1)
         let pulse = 0.5 + 0.5 * sin(t * .pi * 2)
         let breathe = 0.62 + 0.38 * sin((t * 1.35 + 0.15) * .pi * 2)
-        let fast = (phase * 1.7 + phaseOffset * 0.4).truncatingRemainder(dividingBy: 1)
         let intensity = 0.55 + 0.45 * CGFloat(confidence)
 
         var specs: [HighlightLayerSpec] = luminousBase(
@@ -92,8 +90,6 @@ enum ContentSafetyHighlightGeometry {
             radius: radius,
             color: color,
             secondary: secondaryColor,
-            accent: accentColor,
-            t: t,
             pulse: pulse,
             intensity: intensity
         )
@@ -109,7 +105,6 @@ enum ContentSafetyHighlightGeometry {
                 secondary: secondaryColor,
                 accent: accentColor,
                 t: t,
-                fast: fast,
                 pulse: pulse,
                 intensity: intensity
             ))
@@ -121,8 +116,6 @@ enum ContentSafetyHighlightGeometry {
                 secondary: secondaryColor,
                 accent: accentColor,
                 pulse: pulse,
-                phase: t,
-                fast: fast,
                 intensity: intensity
             ))
         case .glassCard:
@@ -132,7 +125,6 @@ enum ContentSafetyHighlightGeometry {
                 color: color,
                 secondary: secondaryColor,
                 pulse: pulse,
-                phase: t,
                 intensity: intensity
             ))
         case .flowRibbon:
@@ -142,8 +134,6 @@ enum ContentSafetyHighlightGeometry {
                 color: color,
                 secondary: secondaryColor,
                 accent: accentColor,
-                phase: t,
-                fast: fast,
                 intensity: intensity
             ))
         case .haloBloom:
@@ -154,7 +144,6 @@ enum ContentSafetyHighlightGeometry {
                 secondary: secondaryColor,
                 breathe: breathe,
                 pulse: pulse,
-                phase: t,
                 intensity: intensity
             ))
         case .prismBracket:
@@ -165,7 +154,6 @@ enum ContentSafetyHighlightGeometry {
                 secondary: secondaryColor,
                 accent: accentColor,
                 pulse: pulse,
-                phase: t,
                 intensity: intensity
             ))
         case .orbitPulse:
@@ -175,8 +163,6 @@ enum ContentSafetyHighlightGeometry {
                 color: color,
                 secondary: secondaryColor,
                 accent: accentColor,
-                phase: t,
-                fast: fast,
                 pulse: pulse,
                 intensity: intensity
             ))
@@ -188,7 +174,6 @@ enum ContentSafetyHighlightGeometry {
                 secondary: secondaryColor,
                 accent: accentColor,
                 pulse: pulse,
-                phase: t,
                 intensity: intensity
             ))
         }
@@ -203,41 +188,26 @@ enum ContentSafetyHighlightGeometry {
         radius: CGFloat,
         color: UIColor,
         secondary: UIColor,
-        accent: UIColor,
-        t: CGFloat,
         pulse: CGFloat,
         intensity: CGFloat
     ) -> [HighlightLayerSpec] {
-        let haloColors = [
-            color.withAlphaComponent(0.34 * intensity),
-            secondary.withAlphaComponent(0.12 * intensity),
-            UIColor.clear,
-        ]
-        let ringColors = [
-            color.withAlphaComponent(0.95),
-            accent.withAlphaComponent(0.85),
-            secondary.withAlphaComponent(0.95),
-            color.withAlphaComponent(0.95),
-        ]
-
-        return [
-            .radialHalo(center: center, radius: radius + 14 + 4 * pulse, colors: haloColors),
-            .conicRing(
+        [
+            .radialHalo(
+                center: center,
+                radius: radius + 14 + 4 * pulse,
+                colors: [
+                    color.withAlphaComponent(0.34 * intensity),
+                    secondary.withAlphaComponent(0.12 * intensity),
+                    UIColor.clear,
+                ]
+            ),
+            ringStroke(
                 center: center,
                 radius: radius + 1.5,
-                lineWidth: 2.8,
-                colors: ringColors,
-                rotation: t
-            ),
-            .shape(
-                LayerSpec(
-                    path: circlePath(center: center, radius: max(4, radius - 5)),
-                    lineWidth: 1.1,
-                    strokeColor: UIColor.white.withAlphaComponent(0.38 + 0.22 * pulse),
-                    glow: true,
-                    glowScale: 0.55,
-                    glowIntensity: intensity * 0.8
-                )
+                lineWidth: 2.2,
+                color: color.withAlphaComponent(0.72 * intensity),
+                glowScale: 0.75,
+                glowIntensity: intensity * 0.85
             ),
         ]
     }
@@ -251,7 +221,6 @@ enum ContentSafetyHighlightGeometry {
         secondary: UIColor,
         accent: UIColor,
         t: CGFloat,
-        fast: CGFloat,
         pulse: CGFloat,
         intensity: CGFloat
     ) -> [HighlightLayerSpec] {
@@ -265,49 +234,14 @@ enum ContentSafetyHighlightGeometry {
             let alpha = (0.42 + 0.48 * (0.5 + 0.5 * sin(phase * 1.35 + CGFloat(ring)))) * intensity
 
             specs.append(
-                .shape(
-                    LayerSpec(
-                        path: circlePath(center: center, radius: ringRadius),
-                        lineWidth: 2.2 + CGFloat(ring) * 0.55,
-                        strokeColor: ringColor.withAlphaComponent(alpha),
-                        dashPattern: [CGFloat(8 + ring * 2), CGFloat(5 + ring)],
-                        dashPhase: phase * (16 + CGFloat(ring) * 4),
-                        glow: true,
-                        glowScale: 1 + CGFloat(ring) * 0.08,
-                        glowIntensity: intensity
-                    )
-                )
-            )
-        }
-
-        specs.append(
-            .conicRing(
-                center: center,
-                radius: radius,
-                lineWidth: 3.2,
-                colors: [
-                    color.withAlphaComponent(0.95),
-                    accent.withAlphaComponent(0.75),
-                    secondary.withAlphaComponent(0.9),
-                    color.withAlphaComponent(0.95),
-                ],
-                rotation: fast
-            )
-        )
-
-        for marker in 0..<2 {
-            let angle = fast * .pi * 2 - .pi / 2 + CGFloat(marker) * .pi
-            specs.append(
-                .shape(
-                    LayerSpec(
-                        path: markerDotPath(center: center, radius: radius + 10, angle: angle, dotRadius: 3.4 + pulse),
-                        lineWidth: 1.5,
-                        strokeColor: UIColor.white.withAlphaComponent(0.9),
-                        fillColor: (marker == 0 ? color : accent).withAlphaComponent(0.92),
-                        glow: true,
-                        glowScale: 0.85,
-                        glowIntensity: intensity
-                    )
+                ringStroke(
+                    center: center,
+                    radius: ringRadius,
+                    lineWidth: 2.2 + CGFloat(ring) * 0.55,
+                    color: ringColor.withAlphaComponent(alpha),
+                    dashPattern: [CGFloat(8 + ring * 2), CGFloat(5 + ring)],
+                    glowScale: 1 + CGFloat(ring) * 0.08,
+                    glowIntensity: intensity
                 )
             )
         }
@@ -315,6 +249,7 @@ enum ContentSafetyHighlightGeometry {
         return specs
     }
 
+    // MARK: - Aurora Glow
 
     private static func auroraGlowSpecs(
         center: CGPoint,
@@ -323,8 +258,6 @@ enum ContentSafetyHighlightGeometry {
         secondary: UIColor,
         accent: UIColor,
         pulse: CGFloat,
-        phase: CGFloat,
-        fast: CGFloat,
         intensity: CGFloat
     ) -> [HighlightLayerSpec] {
         [
@@ -337,34 +270,30 @@ enum ContentSafetyHighlightGeometry {
                     UIColor.clear,
                 ]
             ),
-            .conicRing(
+            ringStroke(
                 center: center,
                 radius: radius,
-                lineWidth: 3.5,
-                colors: [color, accent, secondary, color],
-                rotation: phase
+                lineWidth: 3.2,
+                color: color.withAlphaComponent(0.88 * intensity),
+                glowScale: 0.9,
+                glowIntensity: intensity
             ),
-            .shape(
-                LayerSpec(
-                    path: circlePath(center: center, radius: radius + 6),
-                    lineWidth: 6,
-                    strokeColor: secondary.withAlphaComponent(0.16 + 0.14 * pulse),
-                    glow: true,
-                    glowScale: 1.35,
-                    glowIntensity: intensity
-                )
+            ringStroke(
+                center: center,
+                radius: radius + 6,
+                lineWidth: 5,
+                color: secondary.withAlphaComponent(0.16 + 0.14 * pulse),
+                glowScale: 1.2,
+                glowIntensity: intensity
             ),
-            .shape(
-                LayerSpec(
-                    path: circlePath(center: center, radius: radius - 2),
-                    lineWidth: 1.4,
-                    strokeColor: color.withAlphaComponent(0.65 + 0.3 * pulse),
-                    dashPattern: [10, 7, 2, 7],
-                    dashPhase: phase * 32,
-                    glow: true,
-                    glowScale: 0.95,
-                    glowIntensity: intensity
-                )
+            ringStroke(
+                center: center,
+                radius: radius - 2,
+                lineWidth: 1.4,
+                color: accent.withAlphaComponent(0.55 + 0.25 * pulse),
+                dashPattern: [10, 7, 2, 7],
+                glowScale: 0.85,
+                glowIntensity: intensity * 0.9
             ),
         ]
     }
@@ -377,7 +306,6 @@ enum ContentSafetyHighlightGeometry {
         color: UIColor,
         secondary: UIColor,
         pulse: CGFloat,
-        phase: CGFloat,
         intensity: CGFloat
     ) -> [HighlightLayerSpec] {
         let body = circlePath(center: center, radius: radius)
@@ -400,30 +328,30 @@ enum ContentSafetyHighlightGeometry {
                     glow: false
                 )
             ),
-            .conicRing(
+            ringStroke(
                 center: center,
                 radius: radius,
-                lineWidth: 2.8,
-                colors: [color, secondary, UIColor.white.withAlphaComponent(0.85), color],
-                rotation: phase * 0.35
+                lineWidth: 2.6,
+                color: color.withAlphaComponent(0.82 * intensity),
+                glowScale: 0.8,
+                glowIntensity: intensity
             ),
             .shape(
                 LayerSpec(
                     path: topArcPath(center: center, radius: radius - 2),
-                    lineWidth: 2,
-                    strokeColor: UIColor.white.withAlphaComponent(0.72 + 0.18 * pulse),
+                    lineWidth: 1.8,
+                    strokeColor: secondary.withAlphaComponent(0.55 + 0.15 * pulse),
                     glow: true,
-                    glowScale: 0.8,
-                    glowIntensity: intensity
+                    glowScale: 0.65,
+                    glowIntensity: intensity * 0.85
                 )
             ),
-            .shape(
-                LayerSpec(
-                    path: circlePath(center: center, radius: max(4, radius - 6)),
-                    lineWidth: 0.9,
-                    strokeColor: color.withAlphaComponent(0.45),
-                    glow: false
-                )
+            ringStroke(
+                center: center,
+                radius: max(4, radius - 6),
+                lineWidth: 0.9,
+                color: secondary.withAlphaComponent(0.45),
+                glow: false
             ),
         ]
     }
@@ -436,50 +364,33 @@ enum ContentSafetyHighlightGeometry {
         color: UIColor,
         secondary: UIColor,
         accent: UIColor,
-        phase: CGFloat,
-        fast: CGFloat,
         intensity: CGFloat
     ) -> [HighlightLayerSpec] {
-        let path = circlePath(center: center, radius: radius - 1)
-        return [
-            .conicRing(
+        [
+            ringStroke(
                 center: center,
                 radius: radius + 2,
+                lineWidth: 3.2,
+                color: accent.withAlphaComponent(0.75 * intensity),
+                glowScale: 0.85,
+                glowIntensity: intensity
+            ),
+            ringStroke(
+                center: center,
+                radius: radius - 1,
                 lineWidth: 4.5,
-                colors: [accent, color, secondary, accent],
-                rotation: -phase
+                color: color.withAlphaComponent(0.18 * intensity),
+                glowScale: 1.05,
+                glowIntensity: intensity
             ),
-            .shape(
-                LayerSpec(
-                    path: path,
-                    lineWidth: 5,
-                    strokeColor: color.withAlphaComponent(0.18 * intensity),
-                    glow: true,
-                    glowScale: 1.15,
-                    glowIntensity: intensity
-                )
-            ),
-            .shape(
-                LayerSpec(
-                    path: path,
-                    lineWidth: 2.4,
-                    strokeColor: secondary.withAlphaComponent(0.82),
-                    dashPattern: [22, 14],
-                    dashPhase: -phase * 40,
-                    glow: true,
-                    glowScale: 0.95,
-                    glowIntensity: intensity
-                )
-            ),
-            .shape(
-                LayerSpec(
-                    path: path,
-                    lineWidth: 1.2,
-                    strokeColor: UIColor.white.withAlphaComponent(0.55),
-                    dashPattern: [6, 18],
-                    dashPhase: fast * 28,
-                    glow: false
-                )
+            ringStroke(
+                center: center,
+                radius: radius - 1,
+                lineWidth: 2.2,
+                color: secondary.withAlphaComponent(0.78),
+                dashPattern: [22, 14],
+                glowScale: 0.85,
+                glowIntensity: intensity
             ),
         ]
     }
@@ -493,7 +404,6 @@ enum ContentSafetyHighlightGeometry {
         secondary: UIColor,
         breathe: CGFloat,
         pulse: CGFloat,
-        phase: CGFloat,
         intensity: CGFloat
     ) -> [HighlightLayerSpec] {
         [
@@ -506,32 +416,29 @@ enum ContentSafetyHighlightGeometry {
                     UIColor.clear,
                 ]
             ),
-            .shape(
-                LayerSpec(
-                    path: circlePath(center: center, radius: radius + 7 * breathe),
-                    lineWidth: 12,
-                    strokeColor: color.withAlphaComponent(0.1 + 0.09 * pulse),
-                    glow: true,
-                    glowScale: 1.45,
-                    glowIntensity: intensity
-                )
+            ringStroke(
+                center: center,
+                radius: radius + 7 * breathe,
+                lineWidth: 10,
+                color: color.withAlphaComponent(0.1 + 0.09 * pulse),
+                glowScale: 1.35,
+                glowIntensity: intensity
             ),
-            .conicRing(
+            ringStroke(
                 center: center,
                 radius: radius,
-                lineWidth: 2.6,
-                colors: [color, UIColor.white.withAlphaComponent(0.7), secondary, color],
-                rotation: phase * 0.5
+                lineWidth: 2.4,
+                color: color.withAlphaComponent(0.82 * intensity),
+                glowScale: 0.75,
+                glowIntensity: intensity
             ),
-            .shape(
-                LayerSpec(
-                    path: circlePath(center: center, radius: max(4, radius - 4)),
-                    lineWidth: 1,
-                    strokeColor: UIColor.white.withAlphaComponent(0.42),
-                    glow: true,
-                    glowScale: 0.6,
-                    glowIntensity: intensity * 0.85
-                )
+            ringStroke(
+                center: center,
+                radius: max(4, radius - 4),
+                lineWidth: 1,
+                color: secondary.withAlphaComponent(0.42),
+                glowScale: 0.55,
+                glowIntensity: intensity * 0.85
             ),
         ]
     }
@@ -545,17 +452,17 @@ enum ContentSafetyHighlightGeometry {
         secondary: UIColor,
         accent: UIColor,
         pulse: CGFloat,
-        phase: CGFloat,
         intensity: CGFloat
     ) -> [HighlightLayerSpec] {
         let span = CGFloat.pi / 2.8
         return [
-            .conicRing(
+            ringStroke(
                 center: center,
                 radius: radius + 3,
-                lineWidth: 2,
-                colors: [accent, secondary, color, accent],
-                rotation: phase
+                lineWidth: 1.6,
+                color: accent.withAlphaComponent(0.35 + 0.15 * pulse),
+                glowScale: 0.7,
+                glowIntensity: intensity * 0.8
             ),
             .shape(
                 LayerSpec(
@@ -581,7 +488,7 @@ enum ContentSafetyHighlightGeometry {
                 LayerSpec(
                     path: cardinalGemPath(center: center, radius: radius, gemRadius: 5 + pulse * 1.5),
                     lineWidth: 1.4,
-                    strokeColor: UIColor.white.withAlphaComponent(0.85),
+                    strokeColor: accent.withAlphaComponent(0.75),
                     fillColor: accent.withAlphaComponent(0.75 + 0.15 * pulse),
                     glow: true,
                     glowScale: 0.95,
@@ -599,63 +506,37 @@ enum ContentSafetyHighlightGeometry {
         color: UIColor,
         secondary: UIColor,
         accent: UIColor,
-        phase: CGFloat,
-        fast: CGFloat,
         pulse: CGFloat,
         intensity: CGFloat
     ) -> [HighlightLayerSpec] {
         let orbitRadius = radius + 10 + 4 * pulse
-        var specs: [HighlightLayerSpec] = [
-            .conicRing(
+        return [
+            ringStroke(
                 center: center,
                 radius: orbitRadius,
-                lineWidth: 2.2,
-                colors: [secondary, accent, color, secondary],
-                rotation: -fast
+                lineWidth: 1.8,
+                color: secondary.withAlphaComponent(0.55),
+                dashPattern: [16, 22, 4, 22],
+                glowScale: 0.85,
+                glowIntensity: intensity
             ),
-            .shape(
-                LayerSpec(
-                    path: circlePath(center: center, radius: orbitRadius),
-                    lineWidth: 1.8,
-                    strokeColor: secondary.withAlphaComponent(0.55),
-                    dashPattern: [16, 22, 4, 22],
-                    dashPhase: phase * 44,
-                    glow: true,
-                    glowScale: 0.95,
-                    glowIntensity: intensity
-                )
+            ringStroke(
+                center: center,
+                radius: radius,
+                lineWidth: 2,
+                color: color.withAlphaComponent(0.9),
+                glowScale: 0.75,
+                glowIntensity: intensity
             ),
-            .shape(
-                LayerSpec(
-                    path: circlePath(center: center, radius: radius),
-                    lineWidth: 2,
-                    strokeColor: color.withAlphaComponent(0.9),
-                    glow: true,
-                    glowScale: 0.75,
-                    glowIntensity: intensity
-                )
+            ringStroke(
+                center: center,
+                radius: orbitRadius - 4,
+                lineWidth: 1.2,
+                color: accent.withAlphaComponent(0.45 + 0.2 * pulse),
+                glowScale: 0.6,
+                glowIntensity: intensity * 0.85
             ),
         ]
-
-        for marker in 0..<3 {
-            let angle = (fast + CGFloat(marker) / 3).truncatingRemainder(dividingBy: 1) * .pi * 2 - .pi / 2
-            let dotColor = [color, accent, secondary][marker]
-            specs.append(
-                .shape(
-                    LayerSpec(
-                        path: markerDotPath(center: center, radius: orbitRadius, angle: angle, dotRadius: 3.6),
-                        lineWidth: 2,
-                        strokeColor: UIColor.white.withAlphaComponent(0.9),
-                        fillColor: dotColor.withAlphaComponent(0.95),
-                        glow: true,
-                        glowScale: 0.75,
-                        glowIntensity: intensity
-                    )
-                )
-            )
-        }
-
-        return specs
     }
 
     // MARK: - Star Anchor
@@ -667,7 +548,6 @@ enum ContentSafetyHighlightGeometry {
         secondary: UIColor,
         accent: UIColor,
         pulse: CGFloat,
-        phase: CGFloat,
         intensity: CGFloat
     ) -> [HighlightLayerSpec] {
         [
@@ -680,53 +560,59 @@ enum ContentSafetyHighlightGeometry {
                     UIColor.clear,
                 ]
             ),
-            .conicRing(
+            ringStroke(
                 center: center,
                 radius: radius,
-                lineWidth: 2.4,
-                colors: [color, accent, secondary, color],
-                rotation: phase * 0.25
+                lineWidth: 2.2,
+                color: color.withAlphaComponent(0.82 * intensity),
+                glowScale: 0.75,
+                glowIntensity: intensity
             ),
-            .shape(
-                LayerSpec(
-                    path: circlePath(center: center, radius: max(4, radius - 6)),
-                    lineWidth: 1.2,
-                    strokeColor: color.withAlphaComponent(0.48),
-                    glow: false
-                )
+            ringStroke(
+                center: center,
+                radius: max(4, radius - 6),
+                lineWidth: 1.2,
+                color: secondary.withAlphaComponent(0.48),
+                glow: false
             ),
             .shape(
                 LayerSpec(
                     path: cardinalGemPath(center: center, radius: radius, gemRadius: 5 + pulse * 1.2),
                     lineWidth: 1.6,
-                    strokeColor: UIColor.white.withAlphaComponent(0.82),
+                    strokeColor: accent.withAlphaComponent(0.75),
                     fillColor: secondary.withAlphaComponent(0.86 + 0.1 * pulse),
                     glow: true,
-                    glowScale: 1,
-                    glowIntensity: intensity
-                )
-            ),
-            .shape(
-                LayerSpec(
-                    path: centerSparkPath(center: center, span: radius * 0.28),
-                    lineWidth: 1.6,
-                    strokeColor: accent.withAlphaComponent(0.92),
-                    glow: true,
-                    glowScale: 0.75,
-                    glowIntensity: intensity
-                )
-            ),
-            .shape(
-                LayerSpec(
-                    path: centerSparkPath(center: center, span: radius * 0.16),
-                    lineWidth: 1,
-                    strokeColor: UIColor.white.withAlphaComponent(0.65),
-                    glow: true,
-                    glowScale: 0.5,
+                    glowScale: 0.95,
                     glowIntensity: intensity
                 )
             ),
         ]
+    }
+
+    // MARK: - Helpers
+
+    private static func ringStroke(
+        center: CGPoint,
+        radius: CGFloat,
+        lineWidth: CGFloat,
+        color: UIColor,
+        dashPattern: [CGFloat]? = nil,
+        glow: Bool = true,
+        glowScale: CGFloat = 0.85,
+        glowIntensity: CGFloat = 1
+    ) -> HighlightLayerSpec {
+        .shape(
+            LayerSpec(
+                path: circlePath(center: center, radius: radius),
+                lineWidth: lineWidth,
+                strokeColor: color,
+                dashPattern: dashPattern,
+                dashPhase: 0,
+                glow: glow,
+                glowScale: glowScale,
+                glowIntensity: glowIntensity
+            )
+        )
     }
 
     // MARK: - Paths
@@ -766,20 +652,6 @@ enum ContentSafetyHighlightGeometry {
         return path.cgPath
     }
 
-    private static func markerDotPath(center: CGPoint, radius: CGFloat, angle: CGFloat, dotRadius: CGFloat) -> CGPath {
-        let point = CGPoint(
-            x: center.x + cos(angle) * radius,
-            y: center.y + sin(angle) * radius
-        )
-        return UIBezierPath(
-            arcCenter: point,
-            radius: dotRadius,
-            startAngle: 0,
-            endAngle: .pi * 2,
-            clockwise: true
-        ).cgPath
-    }
-
     private static func cardinalGemPath(center: CGPoint, radius: CGFloat, gemRadius: CGFloat) -> CGPath {
         let path = UIBezierPath()
         let angles: [CGFloat] = [-.pi / 2, 0, .pi / 2, .pi]
@@ -794,15 +666,6 @@ enum ContentSafetyHighlightGeometry {
             path.addLine(to: CGPoint(x: point.x - gemRadius * 0.78, y: point.y))
             path.close()
         }
-        return path.cgPath
-    }
-
-    private static func centerSparkPath(center: CGPoint, span: CGFloat) -> CGPath {
-        let path = UIBezierPath()
-        path.move(to: CGPoint(x: center.x - span, y: center.y))
-        path.addLine(to: CGPoint(x: center.x + span, y: center.y))
-        path.move(to: CGPoint(x: center.x, y: center.y - span))
-        path.addLine(to: CGPoint(x: center.x, y: center.y + span))
         return path.cgPath
     }
 }

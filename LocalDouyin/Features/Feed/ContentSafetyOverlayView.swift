@@ -253,35 +253,6 @@ final class ContentSafetyOverlayView: UIView {
                 gradient.endPoint = CGPoint(x: 1, y: 1)
                 gradient.mask = nil
                 gradient.isHidden = false
-
-            case .conicRing(let ringCenter, let ringRadius, let lineWidth, let colors, let rotation):
-                hideShapeLayer(for: key)
-                let gradient = gradientLayer(for: key)
-                let outer = ringRadius + lineWidth * 0.5
-                let inner = max(0, ringRadius - lineWidth * 0.5)
-                let frame = CGRect(
-                    x: ringCenter.x - outer,
-                    y: ringCenter.y - outer,
-                    width: outer * 2,
-                    height: outer * 2
-                )
-                gradient.frame = frame
-                gradient.type = .conic
-                gradient.colors = colors.map { scaledColor($0, opacity: opacity).cgColor }
-                gradient.locations = gradientLocationCount(for: colors)
-                gradient.startPoint = CGPoint(x: 0.5, y: 0.5)
-                gradient.endPoint = CGPoint(x: 0.5, y: 0)
-                gradient.transform = CATransform3DMakeRotation(rotation * .pi * 2, 0, 0, 1)
-
-                let mask = gradientMaskLayer(for: key)
-                let maskPath = CGMutablePath()
-                maskPath.addEllipse(in: CGRect(x: 0, y: 0, width: outer * 2, height: outer * 2))
-                let inset = outer - inner
-                maskPath.addEllipse(in: CGRect(x: inset, y: inset, width: inner * 2, height: inner * 2))
-                mask.path = maskPath
-                mask.fillRule = .evenOdd
-                gradient.mask = mask
-                gradient.isHidden = false
             }
         }
 
